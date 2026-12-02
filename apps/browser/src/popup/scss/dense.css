@@ -16,7 +16,7 @@
   --dense-tabs-h: 34px;
   --dense-pad-l: 10px;
   --dense-pad-r: 6px;
-  --dense-key-w: 84px;
+  --dense-key-w: 96px;
 
   --dense-bg: #eef0f3;
   --dense-row-bg: #ffffff;
@@ -85,7 +85,7 @@ popup-header [data-testid="title-bar"] .tw-h-9 {
   height: var(--dense-header-h) !important;
   gap: 4px !important;
 }
-popup-header h1 {
+popup-header header h1[class] {
   font-size: 13px !important;
   font-weight: 600 !important;
   line-height: 16px !important;
@@ -224,6 +224,135 @@ app-vault-list-items-container bit-item-group > h3 {
   font-size: 10px !important;
   font-weight: 600 !important;
   background: var(--dense-bg);
+}
+
+/* ───────────────────────── Generic lists (settings, folders, …) ───────────────────────── */
+
+popup-page bit-item-group {
+  gap: 0 !important;
+}
+popup-page bit-item {
+  min-height: var(--dense-row-h) !important;
+  margin: 0 !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--dense-line) !important;
+  border-radius: 0 !important;
+  background: var(--dense-row-bg) !important;
+  box-shadow: none !important;
+}
+popup-page bit-item:hover {
+  background: var(--dense-row-hover) !important;
+}
+popup-page bit-item :is(button, a)[bit-item-content] {
+  min-height: calc(var(--dense-row-h) - 1px) !important;
+  padding: 0 var(--dense-pad-r) 0 var(--dense-pad-l) !important;
+  font-size: 12px !important;
+  gap: 8px !important;
+}
+popup-page bit-item [bit-item-content] [bitTypography],
+popup-page bit-item [bit-item-content] > div {
+  font-size: 12px !important;
+  line-height: 16px !important;
+  gap: 8px !important;
+}
+popup-page bit-item [bit-item-content] [bitTypography="helper"] {
+  font-size: 11px !important;
+  color: var(--dense-muted) !important;
+}
+popup-page bit-item [bit-item-content] :is(i.bwi, bit-icon) {
+  font-size: 13px !important;
+}
+popup-page bit-item [data-bit-item-end-slot] {
+  padding-inline-end: var(--dense-pad-r) !important;
+}
+
+/* ───────────────────────── Generic cards, forms, callouts ───────────────────────── */
+
+popup-page bit-card {
+  padding: 8px var(--dense-pad-l) !important;
+  margin: 0 !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--dense-line) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: var(--dense-row-bg) !important;
+}
+popup-page bit-card :is(h2, h3, h4, h5, h6) {
+  font-size: 12px !important;
+  line-height: 16px !important;
+  margin-bottom: 4px !important;
+}
+popup-page bit-form-field {
+  margin-bottom: 8px !important;
+}
+popup-page bit-form-field label {
+  font-size: 11px !important;
+  line-height: 14px !important;
+  font-weight: 500 !important;
+  color: var(--dense-muted) !important;
+  margin-bottom: 2px !important;
+}
+popup-page [bitFieldContainer] {
+  min-height: 28px !important;
+  border-radius: 4px !important;
+  font-size: 12px !important;
+}
+popup-page [bitFieldContainer] [data-default-content] {
+  padding-block: 0 !important;
+  padding-inline-start: 8px !important;
+}
+popup-page :is(input, textarea, select)[bitInput] {
+  font-size: 12px !important;
+  line-height: 16px !important;
+  padding-block: 4px !important;
+}
+popup-page bit-hint,
+popup-page bit-form-field bit-hint {
+  font-size: 10px !important;
+  line-height: 13px !important;
+  margin-top: 2px !important;
+}
+popup-page bit-form-control {
+  margin-bottom: 4px !important;
+}
+popup-page bit-form-control label,
+popup-page bit-form-control bit-label {
+  font-size: 12px !important;
+}
+popup-page bit-callout {
+  display: block;
+  margin: 6px 8px !important;
+}
+popup-page bit-callout > div {
+  margin: 0 !important;
+  padding: 6px 4px 6px 10px !important;
+  border-radius: 4px !important;
+  font-size: 11px !important;
+  line-height: 15px !important;
+}
+popup-page bit-callout :is(header, h3, [bitTypography]) {
+  font-size: 12px !important;
+  line-height: 16px !important;
+  margin: 0 !important;
+}
+popup-page bit-callout ul {
+  margin: 2px 0 0 !important;
+  font-size: 11px !important;
+}
+bit-toggle-group {
+  min-height: 0 !important;
+}
+bit-toggle-group label,
+bit-toggle-group bit-toggle > * {
+  min-height: 24px !important;
+  padding-block: 2px !important;
+  font-size: 12px !important;
+}
+popup-page button[bitButton]:not(popup-header *) {
+  min-height: 28px !important;
+  padding-block: 3px !important;
+  font-size: 12px !important;
+  border-radius: 4px !important;
 }
 
 /* ───────────────────────── Vault list rows ───────────────────────── */
@@ -621,4 +750,60 @@ app-cipher-view bit-item {
 app-cipher-view bit-item [bit-item-content] {
   font-size: 12px !important;
   padding-block: 0 !important;
+}
+
+/* Item header (icon + name + folder) collapses to two short lines. */
+app-cipher-view app-item-details-v2 bit-card > div:first-child {
+  margin: 0 !important;
+  gap: 8px;
+}
+app-cipher-view app-item-details-v2 [style*="width: 40px"] {
+  width: 18px !important;
+  height: 18px !important;
+}
+app-cipher-view app-item-details-v2 h2 {
+  margin: 0 !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+}
+app-cipher-view app-item-details-v2 bit-card > ng-container > div,
+app-cipher-view app-item-details-v2 bit-card > div:nth-child(2) {
+  flex-direction: row !important;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 2px 0 0 26px !important;
+}
+app-cipher-view app-item-details-v2 [data-testid="item-details-list"] {
+  margin: 0 !important;
+  font-size: 11px !important;
+  color: var(--dense-muted);
+}
+app-cipher-view app-item-details-v2 [data-testid="item-details-list"] i {
+  font-size: 11px !important;
+}
+/* Autofill / share buttons projected under the item header */
+app-cipher-view [slot="button"] {
+  display: block;
+  margin: 6px 8px !important;
+}
+app-cipher-view button[slot="button"][bitButton],
+app-cipher-view [slot="button"] button[bitButton] {
+  width: calc(100% - 16px) !important;
+  min-height: 28px !important;
+  height: 28px !important;
+  font-size: 12px !important;
+  border-radius: 4px !important;
+}
+app-cipher-view button[slot="button"][bitButton] {
+  width: calc(100% - 16px) !important;
+}
+/* Multi-line values (notes): align to top and size to content. */
+app-cipher-view bit-form-field:has(textarea) > div {
+  align-items: start;
+  padding-block: 7px;
+}
+app-cipher-view textarea[bitInput] {
+  field-sizing: content;
+  max-height: 160px;
+  padding: 0 !important;
 }
