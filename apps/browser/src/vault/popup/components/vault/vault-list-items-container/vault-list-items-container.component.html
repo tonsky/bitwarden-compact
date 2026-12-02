@@ -128,7 +128,21 @@
                 ></bit-icon>
               }
             </div>
-            <span slot="secondary">{{ CipherViewLikeUtils.subtitle(cipher, i18nService) }}</span>
+            @let denseCopyField = denseSubtitleCopyField(cipher);
+            @if (denseCopyField) {
+              <!-- bitwarden-dense: click the subtitle (username / card number) to copy it -->
+              <span
+                slot="secondary"
+                class="dense-copyable"
+                [appCopyField]="denseCopyField"
+                [cipher]="cipher"
+                (click)="$event.stopPropagation()"
+                (dblclick)="$event.stopPropagation()"
+                >{{ CipherViewLikeUtils.subtitle(cipher, i18nService) }}</span
+              >
+            } @else {
+              <span slot="secondary">{{ CipherViewLikeUtils.subtitle(cipher, i18nService) }}</span>
+            }
           </button>
 
           <ng-container slot="end">

@@ -51,6 +51,8 @@ import {
   IconComponent,
 } from "@bitwarden/components";
 import {
+  CopyAction,
+  CopyCipherFieldDirective,
   DecryptionFailureDialogComponent,
   OrgIconDirective,
   PasswordRepromptService,
@@ -86,6 +88,7 @@ import { ItemMoreOptionsComponent } from "../item-more-options/item-more-options
     ScrollLayoutDirective,
     ChipActionComponent,
     IconComponent,
+    CopyCipherFieldDirective,
   ],
   selector: "app-vault-list-items-container",
   templateUrl: "vault-list-items-container.component.html",
@@ -140,7 +143,7 @@ export class VaultListItemsContainerComponent implements AfterViewInit {
    * Compact mode: 52px + 1px border = 53px
    */
   protected readonly itemHeight$ = this.compactModeService.enabled$.pipe(
-    map((enabled) => (enabled ? 53 : 60)),
+    map(() => 32), // bitwarden-dense: matches --dense-row-h in dense.css
   );
 
   /**
@@ -393,8 +396,17 @@ export class VaultListItemsContainerComponent implements AfterViewInit {
     }
   }
 
+  /** bitwarden-dense: which field clicking the row subtitle copies (login → username, card → number). */
+  protected denseSubtitleCopyField(cipher: PopupCipherViewLike): CopyAction | null {
+    const type = CipherViewLikeUtils.getType(cipher);
+    const field: CopyAction | null =
+      type === CipherType.Login ? "username" : type === CipherType.Card ? "cardNumber" : null;
+    return field && CipherViewLikeUtils.hasCopyableValue(cipher, field) ? field : null;
+  }
+
   onCipherSelect(cipher: PopupCipherViewLike) {
-    return this.canAutofill() ? this.doAutofill(cipher) : this.onViewCipher(cipher);
+    // bitwarden-dense: clicking a row always opens the item, never autofills.
+    return this.onViewCipher(cipher);
   }
 
   /**

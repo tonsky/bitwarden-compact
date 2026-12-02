@@ -84,7 +84,8 @@ export class TabsV2Component {
           showBerry,
         },
       ];
-      return buttons;
+      // bitwarden-dense: only Vault, Generator and Settings tabs.
+      return buttons.filter((b) => ["vault", "generator", "settings"].includes(b.label));
     }),
   );
 

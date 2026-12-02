@@ -1,4 +1,51 @@
-<vault-item-copy-actions
-  [cipher]="cipher()"
-  [showQuickCopyActions]="(showQuickCopyActions$ | async) ?? false"
-></vault-item-copy-actions>
+<!-- bitwarden-dense: login → [password] [totp]; card → [security code]. Username and card
+     number are copied by clicking the row subtitle (see vault-list-items-container). -->
+@let _cipher = cipher();
+@switch (CipherViewLikeUtils.getType(_cipher)) {
+  @case (CipherType.Login) {
+    @if (CipherViewLikeUtils.hasCopyableValue(_cipher, "totp")) {
+      <bit-item-action>
+        <button
+          type="button"
+          bitIconButton="bwi-clock"
+          size="small"
+          appCopyField="totp"
+          [cipher]="_cipher"
+          [label]="'copyVerificationCode' | i18n"
+        ></button>
+      </bit-item-action>
+    }
+    @if (_cipher.viewPassword && CipherViewLikeUtils.hasCopyableValue(_cipher, "password")) {
+      <bit-item-action>
+        <button
+          type="button"
+          bitIconButton="bwi-key"
+          size="small"
+          appCopyField="password"
+          [cipher]="_cipher"
+          [label]="'copyPassword' | i18n"
+        ></button>
+      </bit-item-action>
+    }
+  }
+  @case (CipherType.Card) {
+    @if (CipherViewLikeUtils.hasCopyableValue(_cipher, "securityCode")) {
+      <bit-item-action>
+        <button
+          type="button"
+          bitIconButton="bwi-key"
+          size="small"
+          appCopyField="securityCode"
+          [cipher]="_cipher"
+          [label]="'copySecurityCode' | i18n"
+        ></button>
+      </bit-item-action>
+    }
+  }
+  @default {
+    <vault-item-copy-actions
+      [cipher]="_cipher"
+      [showQuickCopyActions]="(showQuickCopyActions$ | async) ?? false"
+    ></vault-item-copy-actions>
+  }
+}

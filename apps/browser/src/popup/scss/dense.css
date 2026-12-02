@@ -1,0 +1,624 @@
+/*
+ * bitwarden-dense
+ * ---------------
+ * One stylesheet that re-skins the stock popup into a dense, table-like UI.
+ * It only targets existing component selectors / attributes, so upstream markup
+ * changes rarely conflict with it — at worst a rule stops matching.
+ *
+ * Grid: 36px header · 22px section headers · 32px rows · 34px tab bar.
+ * Type: 12px values, 11px secondary, 10px uppercase section labels.
+ */
+
+:root {
+  --dense-row-h: 32px;
+  --dense-section-h: 22px;
+  --dense-header-h: 36px;
+  --dense-tabs-h: 34px;
+  --dense-pad-l: 10px;
+  --dense-pad-r: 6px;
+  --dense-key-w: 84px;
+
+  --dense-bg: #eef0f3;
+  --dense-row-bg: #ffffff;
+  --dense-row-hover: #f4f7fd;
+  --dense-section-bg: #e3e7ed;
+  --dense-line: #dce0e6;
+  --dense-text: #151b26;
+  --dense-muted: #667085;
+  --dense-accent: #175ddc;
+  --dense-accent-soft: #e8f0fd;
+  --dense-header-bg: #16213f;
+  --dense-header-fg: rgb(255 255 255 / 0.87);
+  --dense-header-input: rgb(255 255 255 / 0.12);
+  --dense-mono:
+    "JetBrains Mono", "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+.theme_dark {
+  --dense-bg: #121a27;
+  --dense-row-bg: #1b2433;
+  --dense-row-hover: #222d40;
+  --dense-section-bg: #161f2e;
+  --dense-line: #2a3446;
+  --dense-text: #e6ebf2;
+  --dense-muted: #8f9bb0;
+  --dense-accent: #6baefa;
+  --dense-accent-soft: #1d2b45;
+  --dense-header-bg: #0b1222;
+}
+
+/* ───────────────────────── Base ───────────────────────── */
+
+html,
+body {
+  font-size: 12px;
+  -webkit-font-smoothing: antialiased;
+}
+
+popup-page main,
+popup-page main > div[data-testid="popup-layout-scroll-region"] {
+  background: var(--dense-bg) !important;
+}
+
+/* Edge-to-edge content: no gutters around lists and cards. */
+popup-page [data-testid="popup-layout-scroll-region"] {
+  padding: 0 !important;
+}
+popup-page [data-above-scroll-area] {
+  padding: 6px 8px !important;
+}
+
+/* ───────────────────────── Header ───────────────────────── */
+
+popup-header header,
+popup-header [data-testid="title-bar"] {
+  background: var(--dense-header-bg) !important;
+  border: 0 !important;
+  color: var(--dense-header-fg) !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+}
+popup-header header {
+  padding-inline: 4px 6px !important;
+}
+popup-header [data-testid="title-bar"] .tw-h-9 {
+  height: var(--dense-header-h) !important;
+  gap: 4px !important;
+}
+popup-header h1 {
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  line-height: 16px !important;
+  color: #fff !important;
+  margin: 0 !important;
+}
+popup-header button[bitIconButton],
+popup-header a[bitIconButton] {
+  color: var(--dense-header-fg) !important;
+  background: transparent !important;
+  border-color: transparent !important;
+  width: 24px !important;
+  height: 24px !important;
+  min-width: 24px !important;
+  padding: 0 !important;
+  border-radius: 4px !important;
+}
+popup-header button[bitIconButton]:hover,
+popup-header a[bitIconButton]:hover {
+  background: rgb(255 255 255 / 0.12) !important;
+}
+popup-header button[bitIconButton] i,
+popup-header button[bitIconButton] bit-icon {
+  font-size: 15px !important;
+  color: inherit !important;
+}
+/* "+ New" button → a plain "+" icon, like the design. */
+popup-header app-new-item-dropdown button[bitButton] {
+  background: transparent !important;
+  border: 0 !important;
+  color: var(--dense-header-fg) !important;
+  font-size: 0 !important;
+  padding: 0 !important;
+  width: 24px !important;
+  height: 24px !important;
+  min-width: 0 !important;
+  border-radius: 4px !important;
+}
+popup-header app-new-item-dropdown button[bitButton]:hover {
+  background: rgb(255 255 255 / 0.12) !important;
+}
+popup-header app-new-item-dropdown button[bitButton] :is(i, bit-icon) {
+  font-size: 15px !important;
+  margin: 0 !important;
+}
+/* Account avatar */
+popup-header app-current-account button,
+popup-header app-current-account bit-avatar {
+  width: 22px !important;
+  height: 22px !important;
+  min-width: 22px !important;
+  padding: 0 !important;
+}
+popup-header app-current-account bit-avatar svg,
+popup-header app-current-account bit-avatar img {
+  width: 22px !important;
+  height: 22px !important;
+}
+
+/* ───────────────────────── Search / filters ───────────────────────── */
+
+app-vault-header bit-search input,
+app-vault-header input[type="search"] {
+  height: 26px !important;
+  min-height: 26px !important;
+  font-size: 12px !important;
+  border-radius: 4px !important;
+}
+app-vault-header [bitFieldContainer],
+app-vault-header bit-search > div {
+  min-height: 26px !important;
+  border-radius: 4px !important;
+}
+app-vault-header button[bitIconButton] {
+  width: 26px !important;
+  height: 26px !important;
+}
+app-vault-list-filters {
+  display: block;
+  padding-top: 6px;
+}
+
+/* ───────────────────────── Sections ───────────────────────── */
+
+/* Section headers ("Autofill suggestions", "Favorites", "All items", item view sections). */
+popup-page bit-section,
+popup-page section {
+  margin: 0 !important;
+}
+popup-page bit-section-header,
+app-vault-list-items-container bit-section > button,
+app-vault-list-items-container bit-section > div.tw-pl-1 {
+  display: block;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+}
+popup-page bit-section-header > div {
+  height: var(--dense-section-h);
+  align-items: center !important;
+  padding: 0 var(--dense-pad-l);
+  background: var(--dense-section-bg);
+  border-bottom: 1px solid var(--dense-line);
+  color: var(--dense-muted);
+}
+popup-page bit-section-header :is(h2, h3, h4, h5, h6),
+popup-page bit-section-header [bitTypography] {
+  font-size: 10px !important;
+  line-height: 12px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--dense-muted) !important;
+  margin: 0 !important;
+}
+popup-page bit-section-header [slot="end"],
+popup-page bit-section-header [slot="end"] * {
+  font-size: 10px !important;
+  font-weight: 600 !important;
+  line-height: 12px !important;
+  color: var(--dense-muted) !important;
+  margin: 0 !important;
+}
+popup-page bit-section-header button[bitIconButton] {
+  width: 18px !important;
+  height: 18px !important;
+}
+app-vault-list-items-container bit-section > button:hover bit-section-header > div {
+  background: color-mix(in srgb, var(--dense-section-bg) 85%, var(--dense-accent));
+}
+/* Type sub-headers inside a section (“Cards”, “Identities”) */
+app-vault-list-items-container bit-item-group > h3 {
+  margin: 0 !important;
+  padding: 4px var(--dense-pad-l) 2px !important;
+  font-size: 10px !important;
+  font-weight: 600 !important;
+  background: var(--dense-bg);
+}
+
+/* ───────────────────────── Vault list rows ───────────────────────── */
+
+app-vault-list-items-container bit-item {
+  min-height: 0 !important;
+  height: var(--dense-row-h);
+  margin: 0 !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--dense-line) !important;
+  border-radius: 0 !important;
+  background: var(--dense-row-bg) !important;
+  gap: 4px !important;
+  box-shadow: none !important;
+}
+app-vault-list-items-container bit-item:hover,
+app-vault-list-items-container bit-item:focus-within {
+  background: var(--dense-row-hover) !important;
+}
+app-vault-list-items-container bit-item button[bit-item-content] {
+  height: calc(var(--dense-row-h) - 1px) !important;
+  padding: 0 0 0 var(--dense-pad-l) !important;
+  font-size: 12px !important;
+}
+app-vault-list-items-container bit-item button[bit-item-content] > div:first-child {
+  gap: 8px !important;
+}
+/* Favicon: 18px wide slot instead of 28px */
+app-vault-list-items-container bit-item [slot="start"] {
+  width: 18px !important;
+  min-width: 18px !important;
+  justify-content: center !important;
+}
+app-vault-list-items-container app-vault-icon :is(img, i, .icon) {
+  width: 16px !important;
+  height: 16px !important;
+  font-size: 14px !important;
+}
+/* Name + subtitle on one line: "GitHub  niki@tonsky.me" */
+app-vault-list-items-container bit-item button[bit-item-content] > div > div:nth-child(2) {
+  flex-direction: row !important;
+  align-items: baseline !important;
+  gap: 6px;
+  padding: 0 !important;
+  min-width: 0;
+}
+app-vault-list-items-container
+  bit-item
+  button[bit-item-content]
+  > div
+  > div:nth-child(2)
+  > div:first-child {
+  width: auto !important;
+  max-width: 70%;
+  flex: 0 1 auto;
+  font-size: 12px !important;
+  line-height: 16px !important;
+  font-weight: 600 !important;
+  color: var(--dense-text) !important;
+}
+app-vault-list-items-container
+  bit-item
+  button[bit-item-content]
+  > div
+  > div:nth-child(2)
+  > div:first-child
+  .tw-flex-grow {
+  flex-grow: 0 !important;
+}
+app-vault-list-items-container
+  bit-item
+  button[bit-item-content]
+  > div
+  > div:nth-child(2)
+  > div:last-child {
+  width: auto !important;
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: 11px !important;
+  line-height: 16px !important;
+  color: var(--dense-muted) !important;
+}
+/* Clickable subtitle = copy username / card number */
+.dense-copyable {
+  cursor: copy;
+  border-radius: 3px;
+}
+.dense-copyable:hover {
+  color: var(--dense-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Trailing actions: icon buttons only. No Fill, no launch, no ⋯ menu. */
+app-vault-list-items-container bit-item [data-bit-item-end-slot] {
+  padding: 0 var(--dense-pad-r) 0 0 !important;
+  gap: 2px !important;
+}
+app-vault-list-items-container bit-item [data-bit-item-end-slot] > * {
+  margin: 0 !important;
+}
+app-vault-list-items-container
+  bit-item
+  [data-bit-item-end-slot]
+  bit-item-action:has(> button:not([bitIconButton])),
+app-vault-list-items-container
+  bit-item
+  [data-bit-item-end-slot]
+  bit-item-action:has(> button[bit-chip-action]),
+app-vault-list-items-container
+  bit-item
+  [data-bit-item-end-slot]
+  bit-item-action:has(> button[bitIconButton="bwi-external-link"]),
+app-vault-list-items-container bit-item app-item-more-options {
+  display: none !important;
+}
+app-item-copy-actions {
+  display: flex;
+  gap: 2px;
+}
+bit-item [data-bit-item-end-slot] button[bitIconButton],
+app-item-copy-actions button[bitIconButton] {
+  width: 22px !important;
+  height: 22px !important;
+  min-width: 22px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 3px !important;
+  color: var(--dense-muted) !important;
+}
+bit-item [data-bit-item-end-slot] button[bitIconButton]:hover {
+  color: var(--dense-accent) !important;
+  background: var(--dense-accent-soft) !important;
+}
+bit-item [data-bit-item-end-slot] button[bitIconButton] :is(i, bit-icon) {
+  font-size: 13px !important;
+}
+
+/* Autofill suggestions: highlight the rows matching the current tab. */
+app-autofill-vault-list-items bit-item {
+  background: var(--dense-accent-soft) !important;
+}
+
+/* ───────────────────────── Bottom tabs ───────────────────────── */
+
+bit-bottom-navigation footer,
+popup-tab-navigation footer {
+  border-top: 1px solid var(--dense-line) !important;
+  background: var(--dense-row-bg) !important;
+}
+bit-bottom-navigation footer > div,
+popup-tab-navigation footer > div {
+  max-width: none !important;
+}
+bit-bottom-navigation nav ul,
+popup-tab-navigation nav ul {
+  padding: 0 !important;
+  height: var(--dense-tabs-h);
+}
+bit-bottom-navigation nav li button,
+popup-tab-navigation nav li button {
+  flex-direction: row !important;
+  justify-content: center !important;
+  gap: 5px !important;
+  height: var(--dense-tabs-h);
+  padding: 0 !important;
+  border-radius: 0 !important;
+  font-size: 11px !important;
+  font-weight: 500;
+  color: var(--dense-muted) !important;
+  border-top: 2px solid transparent !important;
+}
+bit-bottom-navigation nav li button[aria-current="page"],
+popup-tab-navigation nav li button[aria-current="page"] {
+  color: var(--dense-accent) !important;
+  font-weight: 600 !important;
+  border-top-color: var(--dense-accent) !important;
+}
+bit-bottom-navigation nav li button bit-svg svg,
+popup-tab-navigation nav li button bit-svg svg {
+  width: 14px !important;
+  height: 14px !important;
+}
+bit-bottom-navigation nav li button span,
+popup-tab-navigation nav li button span {
+  font-size: 11px !important;
+  line-height: 13px;
+}
+
+/* ───────────────────────── Footer (item view actions) ───────────────────────── */
+
+popup-footer footer,
+popup-page [slot="footer"] {
+  padding: 8px !important;
+  gap: 6px !important;
+  border-top: 1px solid var(--dense-line) !important;
+  background: var(--dense-row-bg) !important;
+}
+popup-footer button[bitButton] {
+  height: 28px !important;
+  min-height: 28px !important;
+  padding: 0 12px !important;
+  font-size: 12px !important;
+  border-radius: 4px !important;
+}
+popup-footer button[bitIconButton] {
+  width: 28px !important;
+  height: 28px !important;
+}
+
+/* ───────────────────────── Item view: key/value table ───────────────────────── */
+
+app-cipher-view {
+  display: block;
+}
+app-cipher-view section,
+app-cipher-view > div > *,
+app-cipher-view bit-section {
+  margin: 0 !important;
+}
+app-cipher-view bit-card,
+app-cipher-view read-only-cipher-card bit-card {
+  padding: 0 !important;
+  margin: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+app-cipher-view bit-card > *:not(bit-form-field) {
+  margin: 0 !important;
+}
+
+/* Every read-only field becomes one 32px row: [label 84px] [value] [actions]. */
+app-cipher-view bit-form-field {
+  display: block;
+  margin: 0 !important;
+  background: var(--dense-row-bg);
+  border-bottom: 1px solid var(--dense-line);
+}
+app-cipher-view bit-form-field > div {
+  display: grid !important;
+  grid-template-columns: var(--dense-key-w) minmax(0, 1fr);
+  align-items: center;
+  column-gap: 8px;
+  min-height: var(--dense-row-h);
+  padding: 0 var(--dense-pad-r) 0 var(--dense-pad-l);
+}
+app-cipher-view bit-form-field > div > label {
+  font-size: 11px !important;
+  line-height: 13px !important;
+  font-weight: 400 !important;
+  color: var(--dense-muted) !important;
+  margin: 0 !important;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+app-cipher-view bit-form-field > div > label bit-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+app-cipher-view bit-form-field > div > :not(label) {
+  grid-column: 2;
+  min-width: 0;
+}
+app-cipher-view bit-form-field > div > bit-hint,
+app-cipher-view bit-form-field > div > :is(bit-hint, bit-error, p) {
+  grid-column: 1 / -1;
+  font-size: 10px !important;
+  margin: 0 0 4px !important;
+}
+app-cipher-view [bitFieldContainer] {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  min-height: 0 !important;
+  box-shadow: none !important;
+  font-size: 12px !important;
+}
+app-cipher-view [bitFieldContainer] > div:last-child {
+  padding: 0 !important;
+}
+app-cipher-view [bitFieldContainer] [data-default-content] {
+  padding: 0 !important;
+  min-height: 0 !important;
+}
+app-cipher-view :is(input, textarea)[bitInput] {
+  padding: 0 !important;
+  margin: 0 !important;
+  height: auto !important;
+  min-height: 0 !important;
+  font-size: 12px !important;
+  line-height: 16px !important;
+  color: var(--dense-text) !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  text-overflow: ellipsis;
+}
+app-cipher-view textarea[bitInput] {
+  padding: 6px 0 !important;
+  resize: vertical;
+}
+app-cipher-view input[type="password"][bitInput],
+app-cipher-view bit-color-password,
+app-cipher-view [data-testid*="totp"],
+app-cipher-view [data-testid*="card-number"],
+app-cipher-view [data-testid*="security-code"],
+app-cipher-view [data-testid*="exp"] {
+  font-family: var(--dense-mono) !important;
+}
+app-cipher-view [bitSuffix],
+app-cipher-view [bitFieldContainer] [bitSuffix] {
+  width: 22px !important;
+  height: 22px !important;
+  min-width: 22px !important;
+  padding: 0 !important;
+  margin: 0 0 0 2px !important;
+  color: var(--dense-muted) !important;
+  border-radius: 3px !important;
+}
+app-cipher-view [bitSuffix]:hover {
+  color: var(--dense-accent) !important;
+  background: var(--dense-accent-soft) !important;
+}
+app-cipher-view [bitSuffix] :is(i, bit-icon) {
+  font-size: 13px !important;
+}
+/* Links in values (website, password history) */
+app-cipher-view a[bitLink],
+app-cipher-view button[bitLink] {
+  font-size: 12px !important;
+  font-weight: 400 !important;
+}
+/* Item details header block (name, folder, collections …) */
+app-cipher-view app-item-details-v2 bit-card,
+app-cipher-view app-item-details-v2 bit-card * {
+  font-size: 12px;
+}
+app-cipher-view app-item-details-v2 bit-card {
+  padding: 6px var(--dense-pad-r) 6px var(--dense-pad-l) !important;
+  background: var(--dense-row-bg) !important;
+  border-bottom: 1px solid var(--dense-line) !important;
+}
+app-cipher-view app-item-details-v2 :is(h2, h3, [bitTypography="h4"], [bitTypography="h5"]) {
+  font-size: 13px !important;
+  line-height: 18px !important;
+  margin: 0 !important;
+}
+app-cipher-view app-item-details-v2 :is(ul, li) {
+  margin: 0 !important;
+  padding: 0 !important;
+}
+app-cipher-view app-item-details-v2 app-vault-icon :is(img, i) {
+  width: 16px !important;
+  height: 16px !important;
+  font-size: 14px !important;
+}
+app-cipher-view app-item-details-v2 bit-card > div,
+app-cipher-view app-item-details-v2 bit-card ul {
+  gap: 2px !important;
+}
+/* Item history (Last edited / Created / Password updated) */
+app-cipher-view app-item-history-v2 bit-card {
+  padding: 4px var(--dense-pad-r) 4px var(--dense-pad-l) !important;
+  background: var(--dense-row-bg) !important;
+  border-bottom: 1px solid var(--dense-line) !important;
+}
+app-cipher-view app-item-history-v2 bit-card p,
+app-cipher-view app-item-history-v2 bit-card a {
+  font-size: 11px !important;
+  line-height: 18px !important;
+  margin: 0 !important;
+  color: var(--dense-muted);
+}
+app-cipher-view app-item-history-v2 bit-card a {
+  color: var(--dense-accent);
+}
+/* Callouts inside the item view (at-risk etc.) */
+app-cipher-view bit-callout {
+  margin: 0 !important;
+  border-radius: 0 !important;
+  font-size: 11px !important;
+}
+/* Attachments list */
+app-cipher-view bit-item {
+  margin: 0 !important;
+  border-radius: 0 !important;
+  border-width: 0 0 1px !important;
+  border-color: var(--dense-line) !important;
+  min-height: var(--dense-row-h) !important;
+}
+app-cipher-view bit-item [bit-item-content] {
+  font-size: 12px !important;
+  padding-block: 0 !important;
+}

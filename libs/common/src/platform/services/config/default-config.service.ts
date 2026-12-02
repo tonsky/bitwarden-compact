@@ -38,6 +38,8 @@ import { ServerSettings } from "../../models/domain/server-settings";
 import { ServerConfigResponse } from "../../models/response/server-config.response";
 import { CONFIG_DISK, KeyDefinition, StateProvider, UserKeyDefinition } from "../../state";
 
+import { DENSE_FLAG_OVERRIDES } from "./dense-flag-overrides";
+
 export const RETRIEVAL_INTERVAL = devFlagEnabled("configRetrievalIntervalMs")
   ? (devFlagValue("configRetrievalIntervalMs") as number)
   : 3_600_000; // 1 hour
@@ -197,6 +199,9 @@ export class DefaultConfigService implements ConfigService {
     overrides: Partial<Record<FeatureFlag, AllowedFeatureFlagTypes>> | null,
     key: Flag,
   ): FeatureFlagValueType<Flag> {
+    if (DENSE_FLAG_OVERRIDES[key] != null) {
+      return DENSE_FLAG_OVERRIDES[key] as FeatureFlagValueType<Flag>;
+    }
     if (overrides != null && overrides[key] != null) {
       return overrides[key] as FeatureFlagValueType<Flag>;
     }
