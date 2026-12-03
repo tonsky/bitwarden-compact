@@ -19,7 +19,7 @@ module.exports.getEnv = function getEnv(params) {
 };
 
 const DEFAULT_PARAMS = {
-  // bitwarden-dense fork: BUILD_DIR lets test builds go elsewhere than build/
+  // bitwarden-compact fork: BUILD_DIR lets test builds go elsewhere than build/
   outputPath: process.env.BUILD_DIR
     ? path.resolve(process.env.BUILD_DIR)
     : path.resolve(__dirname, "build"),
@@ -232,7 +232,7 @@ module.exports.buildConfig = function buildConfig(params) {
             ]
           : []),
         { from: path.resolve(__dirname, "src/popup/images"), to: "popup/images" },
-        // bitwarden-dense fork: custom popup, plain ES modules, copied as-is
+        // bitwarden-compact fork: custom popup, plain ES modules, copied as-is
         { from: path.resolve(__dirname, "src/ui"), to: "ui" },
         { from: path.resolve(__dirname, "src/autofill/content/autofill.css"), to: "content" },
       ],

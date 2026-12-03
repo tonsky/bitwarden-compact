@@ -1,6 +1,6 @@
-// bitwarden-dense fork: API for the custom popup in `apps/browser/src/ui/`.
+// bitwarden-compact fork: API for the custom popup in `apps/browser/src/ui/`.
 //
-// The popup connects a port named "denseUi". Requests are `{ rid, command, ...args }`, answers are
+// The popup connects a port named "compactUi". Requests are `{ rid, command, ...args }`, answers are
 // `{ rid, result }` or `{ rid, error }`, pushed events are `{ event }`.
 //
 // Security rules:
@@ -30,7 +30,7 @@ import { BrowserApi } from "../platform/browser/browser-api";
 
 import type MainBackground from "./main.background";
 
-const PORT_NAME = "denseUi";
+const PORT_NAME = "compactUi";
 const MAX_INVALID_PIN_ATTEMPTS = 5; // same as the Angular lock screen
 
 type Field = {
@@ -59,10 +59,10 @@ type Session = {
   debug: boolean;
 };
 
-class DenseUiError extends Error {}
+class CompactUiError extends Error {}
 
 /** Must be called synchronously during service worker start, so wake-up connections are not lost. */
-export function registerDenseUiMessages(main: MainBackground) {
+export function registerCompactUiMessages(main: MainBackground) {
   // Service worker clock (ms since worker start), reported to the popup in debug mode.
   const boot: Record<string, number> = { registered: performance.now() };
   const ready = (async () => {
@@ -108,9 +108,9 @@ export function registerDenseUiMessages(main: MainBackground) {
           safePost(port, reply);
         },
         (e) => {
-          const known = e instanceof DenseUiError;
+          const known = e instanceof CompactUiError;
           if (!known) {
-            main.logService.error("[denseUi] " + msg?.command, e);
+            main.logService.error("[compactUi] " + msg?.command, e);
           }
           safePost(port, { rid: msg.rid, error: known ? e.message : "Something went wrong" });
         },
@@ -173,7 +173,7 @@ async function handle(main: MainBackground, ready: Promise<void>, session: Sessi
   }
 
   if (userId == null || status !== "unlocked") {
-    throw new DenseUiError(status === "locked" ? "Vault is locked" : "Not logged in");
+    throw new CompactUiError(status === "locked" ? "Vault is locked" : "Not logged in");
   }
 
   switch (msg.command) {
@@ -235,7 +235,7 @@ async function handle(main: MainBackground, ready: Promise<void>, session: Sessi
       await main.lockService.lock(userId, LockSource.Manual);
       return { ok: true };
     default:
-      throw new DenseUiError("Unknown command " + msg.command);
+      throw new CompactUiError("Unknown command " + msg.command);
   }
 }
 
@@ -294,10 +294,10 @@ async function unlock(main: MainBackground, session: Session, userId: UserId, ms
         await main.unlockService.unlockWithBiometrics(userId);
         break;
       default:
-        throw new DenseUiError("Unknown unlock method");
+        throw new CompactUiError("Unknown unlock method");
     }
   } catch (e) {
-    if (e instanceof DenseUiError) {
+    if (e instanceof CompactUiError) {
       throw e;
     }
     if (msg.method === "pin" && ++session.invalidPinAttempts >= MAX_INVALID_PIN_ATTEMPTS) {
@@ -405,7 +405,7 @@ async function fill(main: MainBackground, session: Session, userId: UserId, id: 
       ? await BrowserApi.getTab(session.tab.id).catch((): null => null)
       : null;
   if (tab == null || view.type !== CipherType.Login) {
-    throw new DenseUiError("Nothing to fill here");
+    throw new CompactUiError("Nothing to fill here");
   }
   if (tab.url !== session.tab?.url) {
     session.tab = tab;
@@ -413,7 +413,7 @@ async function fill(main: MainBackground, session: Session, userId: UserId, id: 
   }
   const site = await currentSite(main, session, [view]);
   if (site == null || !site.canFill || !site.matches.includes(view.id)) {
-    throw new DenseUiError("This item does not match the current page");
+    throw new CompactUiError("This item does not match the current page");
   }
   // Page details are collected when the popup opens; the page may have changed since (or had no
   // content script yet), so a failed attempt collects again once.
@@ -423,10 +423,10 @@ async function fill(main: MainBackground, session: Session, userId: UserId, id: 
     result = await autofillWith(main, tab, view, await session.pageDetails);
   }
   if (result == null) {
-    throw new DenseUiError("Could not find a form on this page");
+    throw new CompactUiError("Could not find a form on this page");
   }
   if (!result.didAutofill) {
-    throw new DenseUiError("Could not fill this page");
+    throw new CompactUiError("Could not fill this page");
   }
   if (result.totp != null) {
     main.platformUtilsService.copyToClipboard(result.totp);
@@ -455,7 +455,7 @@ async function autofillWith(
 async function getView(main: MainBackground, userId: UserId, id: unknown): Promise<CipherView> {
   const cipher = await main.cipherService.get(String(id) as CipherId, userId);
   if (cipher == null) {
-    throw new DenseUiError("Item not found");
+    throw new CompactUiError("Item not found");
   }
   return await main.cipherService.decrypt(cipher, userId);
 }
@@ -482,7 +482,7 @@ async function protectedField(main: MainBackground, session: Session, userId: Us
     (f) => f.key === msg.key,
   );
   if (field == null) {
-    throw new DenseUiError("No such field");
+    throw new CompactUiError("No such field");
   }
   // Like the Angular popup, plain fields (username, website) need no re-prompt.
   if (
@@ -490,10 +490,10 @@ async function protectedField(main: MainBackground, session: Session, userId: Us
     needsReprompt(session, view) &&
     (await repromptEnabled(main))
   ) {
-    throw new DenseUiError("reprompt");
+    throw new CompactUiError("reprompt");
   }
   if (field.hidden) {
-    throw new DenseUiError("Hidden by your organization");
+    throw new CompactUiError("Hidden by your organization");
   }
   return { view, field };
 }

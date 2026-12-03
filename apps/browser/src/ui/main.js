@@ -1,6 +1,6 @@
 // @ts-check
-// bitwarden-dense fork: custom popup. Plain ES modules, no build step.
-// Talks to `apps/browser/src/background/dense-ui.background.ts` through the port opened in boot.js.
+// bitwarden-compact fork: custom popup. Plain ES modules, no build step.
+// Talks to `apps/browser/src/background/compact-ui.background.ts` through the port opened in boot.js.
 import {
   Component,
   html,
@@ -59,12 +59,12 @@ const afterPaint = () => new Promise((r) => requestAnimationFrame(() => setTimeo
  * Opens the standard (Angular) popup in place of this one.
  * @param {string} route
  * @param {string | null} comeBack after the add/edit form closes, return here and open this item
- *   ("" for the list). See popup/dense-return.ts.
+ *   ("" for the list). See popup/compact-return.ts.
  */
 function openOldUi(route = "", comeBack = /** @type {string | null} */ (null)) {
   location.href =
     "../popup/index.html?uilocation=popup" +
-    (comeBack != null ? "&densereturn=" + encodeURIComponent(comeBack) : "") +
+    (comeBack != null ? "&compactreturn=" + encodeURIComponent(comeBack) : "") +
     (route ? "#" + route : "");
 }
 

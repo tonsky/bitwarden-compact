@@ -23,12 +23,12 @@ import {
 import BrowserPopupUtils from "../../browser/browser-popup-utils";
 
 import {
-  denseReturnItem,
-  denseReturnTarget,
-  isDenseFormRoute,
-  isDenseLeaveRoute,
-  leaveToDensePopup,
-} from "./dense-return";
+  compactReturnItem,
+  compactReturnTarget,
+  isCompactFormRoute,
+  isCompactLeaveRoute,
+  leaveToCompactPopup,
+} from "./compact-return";
 
 /**
  * Preserves route history when opening and closing the popup
@@ -47,8 +47,8 @@ export class PopupRouterCacheService {
 
   private _hasRestoredCache = false;
 
-  /** bitwarden-dense: route history from before the custom popup opened add/edit here. */
-  private denseSavedHistory: RouteHistoryCacheState[] | null = null;
+  /** bitwarden-compact: route history from before the custom popup opened add/edit here. */
+  private compactSavedHistory: RouteHistoryCacheState[] | null = null;
   get hasRestoredCache() {
     return this._hasRestoredCache;
   }
@@ -58,10 +58,10 @@ export class PopupRouterCacheService {
     this.history$()
       .pipe(first())
       .subscribe((history) => {
-        if (denseReturnItem != null) {
-          // bitwarden-dense: opened by the custom popup for add/edit. Do not replay old routes
+        if (compactReturnItem != null) {
+          // bitwarden-compact: opened by the custom popup for add/edit. Do not replay old routes
           // into this page's history; put the cache back as it was when leaving.
-          this.denseSavedHistory = Array.isArray(history) ? history : [];
+          this.compactSavedHistory = Array.isArray(history) ? history : [];
           return;
         }
         if (Array.isArray(history)) {
@@ -69,12 +69,12 @@ export class PopupRouterCacheService {
         }
       });
 
-    if (denseReturnItem != null) {
+    if (compactReturnItem != null) {
       this.router.events
         .pipe(filter((e): e is NavigationStart => e instanceof NavigationStart))
         .subscribe((e) => {
-          if (isDenseLeaveRoute(e.url)) {
-            void this.leaveToDensePopup(denseReturnTarget(e.url));
+          if (isCompactLeaveRoute(e.url)) {
+            void this.leaveToCompactPopup(compactReturnTarget(e.url));
           }
         });
     }
@@ -151,8 +151,8 @@ export class PopupRouterCacheService {
    * Navigate back in history
    */
   async back(updateCache = false) {
-    if (denseReturnItem != null && isDenseFormRoute(this.router.url)) {
-      await this.leaveToDensePopup(denseReturnTarget(this.router.url));
+    if (compactReturnItem != null && isCompactFormRoute(this.router.url)) {
+      await this.leaveToCompactPopup(compactReturnTarget(this.router.url));
       return;
     }
 
@@ -174,11 +174,11 @@ export class PopupRouterCacheService {
     await this.router.navigate([""]);
   }
 
-  private async leaveToDensePopup(openId: string | null) {
-    if (this.denseSavedHistory != null) {
-      await this.setHistory(this.denseSavedHistory);
+  private async leaveToCompactPopup(openId: string | null) {
+    if (this.compactSavedHistory != null) {
+      await this.setHistory(this.compactSavedHistory);
     }
-    leaveToDensePopup(openId);
+    leaveToCompactPopup(openId);
   }
 
   /**

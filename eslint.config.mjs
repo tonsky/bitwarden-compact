@@ -763,7 +763,7 @@ export default tseslint.config(
 
       "apps/browser/config/config.js",
       "apps/browser/webpack/manifest.js",
-      "apps/browser/src/ui/vendor/", // bitwarden-dense fork: vendored Preact+htm bundle
+      "apps/browser/src/ui/vendor/", // bitwarden-compact fork: vendored Preact+htm bundle
 
       "apps/desktop/desktop_native",
 

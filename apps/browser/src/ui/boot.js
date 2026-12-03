@@ -13,7 +13,7 @@ performance.mark("boot");
   let port = null;
 
   function connect() {
-    const p = chrome.runtime.connect({ name: "denseUi" });
+    const p = chrome.runtime.connect({ name: "compactUi" });
     p.onMessage.addListener((msg) => {
       if (msg.event) {
         listeners.forEach((l) => l(msg.event));

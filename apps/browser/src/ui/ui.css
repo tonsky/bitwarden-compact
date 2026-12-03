@@ -1,4 +1,4 @@
-/* bitwarden-dense fork: custom popup styles. Plain classes, no width media queries. */
+/* bitwarden-compact fork: custom popup styles. Plain classes, no width media queries. */
 :root {
   --bg: #fff;
   --fg: #1b1b1f;

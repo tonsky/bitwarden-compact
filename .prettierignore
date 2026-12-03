@@ -26,7 +26,7 @@ libs/.github
 # Github Workflows
 .github/workflows
 
-# bitwarden-dense fork: vendored Preact+htm bundle
+# bitwarden-compact fork: vendored Preact+htm bundle
 apps/browser/src/ui/vendor
 
 # Forked library files
