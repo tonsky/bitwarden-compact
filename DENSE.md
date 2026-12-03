@@ -5,14 +5,14 @@ Branch `dense`, based on an upstream `browser-vYYYY.M.P` tag.
 
 ## What it changes
 
-| Change                                                                                                  | Where                                                                                      |
-| ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Dense re-skin (32px rows, 22px section headers, dark 36px header, table-style item view, compact forms) | `apps/browser/src/popup/scss/dense.css` (+1 line in `scss/index.ts`)                       |
-| Row click opens the item, never autofills; row height 32px                                              | `vault-list-items-container.component.ts`                                                  |
-| Click username / card number in a row to copy it                                                        | `vault-list-items-container.component.{html,ts}`                                           |
-| Row icons: key = password (card: CVV), clock = TOTP                                                     | `item-copy-action/item-copy-actions.component.{html,ts}`                                   |
-| Bottom tabs: Vault, Generator, Settings only                                                            | `popup/tabs-v2.component.ts`                                                               |
-| HTTP Basic Auth autofill on; keep classic list UI                                                       | `libs/common/.../config/dense-flag-overrides.ts` (+3 lines in `default-config.service.ts`) |
+| Change                                                                                                                                                   | Where                                                                                      |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Dense re-skin (32px rows, 22px section headers, dark 36px header, table-style item view, compact forms)                                                  | `apps/browser/src/popup/scss/dense.css` (+1 line in `scss/index.ts`)                       |
+| Row click opens the item at once (no 200ms double-click wait, no double-click launch), never autofills; row height 32px; virtual-scroll buffer 300/600px | `vault-list-items-container.component.{html,ts}`                                           |
+| Click username / card number in a row to copy it                                                                                                         | `vault-list-items-container.component.{html,ts}`                                           |
+| Row icons: key = password (card: CVV), clock = TOTP                                                                                                      | `item-copy-action/item-copy-actions.component.{html,ts}`                                   |
+| Bottom tabs: Vault, Generator, Settings only                                                                                                             | `popup/tabs-v2.component.ts`                                                               |
+| HTTP Basic Auth autofill on; keep classic list UI                                                                                                        | `libs/common/.../config/dense-flag-overrides.ts` (+3 lines in `default-config.service.ts`) |
 
 Fill buttons, the launch-website button and the "⋯" menu in list rows are hidden with CSS rather than removed from templates, so upstream template edits rarely conflict.
 

@@ -482,7 +482,7 @@ export class VaultListItemsContainerComponent implements AfterViewInit {
           this.viewCipherTimeout = undefined;
         }
       },
-      CipherViewLikeUtils.canLaunch(cipher) ? 200 : 0,
+      0, // bitwarden-dense: open immediately; upstream waits 200ms to detect a double-click (launch)
     );
   }
 

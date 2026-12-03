@@ -93,13 +93,18 @@
         </h3>
       }
 
-      <cdk-virtual-scroll-viewport [itemSize]="itemHeight$ | async" bitScrollLayout>
+      <!-- bitwarden-dense: render a bit further ahead than the cdk default (100/200px) to reduce blank rows on fast scroll; bigger values make scroll frames janky -->
+      <cdk-virtual-scroll-viewport
+        [itemSize]="itemHeight$ | async"
+        minBufferPx="300"
+        maxBufferPx="600"
+        bitScrollLayout
+      >
         <bit-item *cdkVirtualFor="let cipher of group.ciphers" class="tw-group/vault-item">
           <button
             bit-item-content
             type="button"
             (click)="onCipherSelect(cipher)"
-            (dblclick)="launchCipher(cipher)"
             [appA11yTitle]="
               cipherItemTitleKey()(cipher)
                 | i18n: cipher.name : CipherViewLikeUtils.getLogin(cipher)?.username
