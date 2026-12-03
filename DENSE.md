@@ -14,6 +14,8 @@ Branch `dense`, based on an upstream `browser-vYYYY.M.P` tag.
 | Bottom tabs: Vault, Generator, Settings only                                                                                                             | `popup/tabs-v2.component.ts`                                                               |
 | HTTP Basic Auth autofill on; keep classic list UI                                                                                                        | `libs/common/.../config/dense-flag-overrides.ts` (+3 lines in `default-config.service.ts`) |
 
+Perf fix: hidden loading spinners stop animating (`dense.css`, last rule). Upstream keeps an invisible spinning icon on every popup page; in a real (auto-sized) extension popup that forces two full layouts per frame and keeps the main thread ~100% busy, which made clicks and scrolling laggy.
+
 Fill buttons, the launch-website button and the "⋯" menu in list rows are hidden with CSS rather than removed from templates, so upstream template edits rarely conflict.
 
 ## Build and load

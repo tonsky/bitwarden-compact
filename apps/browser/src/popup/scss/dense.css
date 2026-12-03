@@ -807,3 +807,12 @@ app-cipher-view textarea[bitInput] {
   max-height: 160px;
   padding: 0 !important;
 }
+
+/* Perf: Bitwarden keeps a hidden loading spinner (`.bwi-spin`, visibility: hidden) on every popup page.
+   Chrome can't composite an invisible animation, so it ticks on the main thread every frame, and each
+   tick makes the auto-sized extension popup re-run layout twice (min width + real width). That kept
+   the popup's main thread ~100% busy. Stop spinners while they are hidden. */
+.tw-invisible .bwi-spin,
+.tw-invisible.bwi-spin {
+  animation: none;
+}
