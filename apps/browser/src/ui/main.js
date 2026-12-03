@@ -690,7 +690,7 @@ class Row extends Component {
       p.onCopy(it, key);
     };
     const icon = it.icon && !brokenIcons.has(it.icon) ? it.icon : null;
-    // Actions: clock, then key. Empty slots keep the keys lined up at the right edge.
+    // Actions stack from the right in a fixed order (clock, key, Fill); absent ones take no space.
     return html`
       <li
         class=${"row" + (p.selected ? " sel" : "")}
@@ -729,18 +729,16 @@ class Row extends Component {
         </span>
         <span class="acts">
           ${
-            it.copy.totp
-              ? html`<button title="Copy verification code (⌥⌘C)" onClick=${copyKey("login.totp")}>
-                  <${Icon} name="clock" />
-                </button>`
-              : html`<span class="slot"></span>`
+            it.copy.totp &&
+            html`<button title="Copy verification code (⌥⌘C)" onClick=${copyKey("login.totp")}>
+              <${Icon} name="clock" />
+            </button>`
           }
           ${
-            it.copy.password
-              ? html`<button title="Copy password (⌘C)" onClick=${copyKey("login.password")}>
-                  <${Icon} name="key" />
-                </button>`
-              : html`<span class="slot"></span>`
+            it.copy.password &&
+            html`<button title="Copy password (⌘C)" onClick=${copyKey("login.password")}>
+              <${Icon} name="key" />
+            </button>`
           }
           ${
             p.fillable &&

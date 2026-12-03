@@ -252,8 +252,7 @@ button {
   display: flex;
   align-items: center;
 }
-.row .acts button,
-.row .acts .slot {
+.row .acts button {
   width: 24px;
   height: 24px;
 }
