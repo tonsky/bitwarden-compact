@@ -461,8 +461,10 @@ button {
   letter-spacing: 1px;
 }
 .fields .acts {
-  width: 56px;
+  width: 76px;
+  padding-left: 0;
   text-align: right;
+  white-space: nowrap;
 }
 .fields .acts button,
 .fields .acts a {
@@ -490,4 +492,119 @@ button {
   font: inherit;
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+/* Edit mode: the view's table, with values turned into inputs in place. An input's text starts at
+   the same x as the view's text: -4px margin cancels 1px border + 3px padding. */
+.fields.editing .val {
+  overflow: visible;
+}
+.ed {
+  display: block;
+  width: calc(100% + 8px);
+  height: 24px;
+  margin: 0 -4px;
+  padding: 0 3px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: var(--hover);
+  color: inherit;
+  font: inherit;
+}
+.ed::placeholder {
+  color: var(--muted);
+}
+.ed:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--bg);
+}
+select.ed {
+  appearance: none;
+  cursor: pointer;
+}
+.ed.masked {
+  font-family: monospace;
+  letter-spacing: 1px;
+}
+th .ed {
+  color: var(--fg);
+}
+.exp {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.exp .ed {
+  display: inline-block;
+  margin: 0;
+}
+.exp .ed-mm {
+  width: calc(2ch + 8px);
+  margin-left: -4px;
+}
+.exp .ed-yy {
+  width: calc(4ch + 8px);
+}
+.ed-check {
+  margin: 0;
+  vertical-align: middle;
+}
+.fields .acts .remove {
+  font-size: 14px;
+  color: var(--muted);
+}
+.title-ed {
+  height: 26px;
+  margin: 0 -4px 0 -4px;
+  padding: 0 3px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 0.1);
+  color: var(--bar-fg);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  min-width: 0;
+}
+.title-ed:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.bar-btn.save {
+  color: var(--bar-fg);
+  font-weight: 600;
+}
+.notes-ed {
+  display: block;
+  width: calc(100% - 12px);
+  margin: 0 6px;
+  padding: 0 3px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: var(--hover);
+  color: inherit;
+  resize: none;
+  overflow: hidden;
+}
+.notes-ed:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--bg);
+}
+.add-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  padding: 10px 10px 0;
+}
+.add-bar .link,
+.delete-bar .link {
+  font-size: 12px;
+}
+.delete-bar {
+  padding: 14px 10px 12px;
+}
+.link.danger {
+  color: var(--danger);
 }

@@ -11,21 +11,39 @@
 //   stays open (the port is connected) and covers that one item.
 // - The organization's "hide passwords" setting (`viewPassword`) blocks reveal and copy.
 // - No new crypto. Everything goes through existing services. Nothing is stored.
-import { debounceTime, distinctUntilChanged, firstValueFrom, skip, Subscription } from "rxjs";
+import {
+  concat,
+  debounceTime,
+  distinctUntilChanged,
+  firstValueFrom,
+  NEVER,
+  of,
+  skip,
+  Subscription,
+} from "rxjs";
 
 import { AuthenticationStatus } from "@bitwarden/common/auth/enums/authentication-status";
 import { isUrlInList } from "@bitwarden/common/autofill/utils";
 import { EventType } from "@bitwarden/common/dirt/event-logs";
 import { SdkLoadService } from "@bitwarden/common/platform/abstractions/sdk/sdk-load.service";
 import { CipherId, UserId } from "@bitwarden/common/types/guid";
-import { CipherRepromptType, CipherType, FieldType } from "@bitwarden/common/vault/enums";
+import {
+  CipherRepromptType,
+  CipherType,
+  FieldType,
+  SecureNoteType,
+} from "@bitwarden/common/vault/enums";
 import { buildCipherIcon } from "@bitwarden/common/vault/icon/build-cipher-icon";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
+import { FieldView } from "@bitwarden/common/vault/models/view/field.view";
+import { LoginUriView } from "@bitwarden/common/vault/models/view/login-uri.view";
 import { CipherViewLikeUtils } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
+import { Type } from "@bitwarden/generator-core";
 import { BiometricsStatus } from "@bitwarden/key-management";
 import { LockSource } from "@bitwarden/unlock";
 
 import { PageDetail } from "../autofill/services/abstractions/autofill.service";
+import { trackGeneratedCredential } from "../autofill/utils/credential-history-utils";
 import { BrowserApi } from "../platform/browser/browser-api";
 
 import type MainBackground from "./main.background";
@@ -46,6 +64,9 @@ type Field = {
   totp?: boolean;
   copyEvent?: EventType;
   revealEvent?: EventType;
+  /** Custom fields only. */
+  fieldType?: FieldType;
+  fieldName?: string;
 };
 
 type Session = {
@@ -234,6 +255,22 @@ async function handle(main: MainBackground, ready: Promise<void>, session: Sessi
     case "lock":
       await main.lockService.lock(userId, LockSource.Manual);
       return { ok: true };
+    case "save":
+      return await save(main, session, userId, msg);
+    case "delete": {
+      const view = await getView(main, userId, msg.id);
+      if (!canDelete(view)) {
+        throw new CompactUiError("You cannot delete this item");
+      }
+      if (needsReprompt(session, view) && (await repromptEnabled(main))) {
+        throw new CompactUiError("reprompt");
+      }
+      // Moves it to the trash, like the standard popup.
+      await main.cipherService.softDeleteWithServer(view.id, userId);
+      return { ok: true };
+    }
+    case "generatePassword":
+      return { value: await generatePassword(main) };
     default:
       throw new CompactUiError("Unknown command " + msg.command);
   }
@@ -565,7 +602,13 @@ function allFields(c: CipherView, totpAllowed: boolean): Field[] {
       return;
     }
     const hiddenType = fld.type === FieldType.Hidden;
-    add("field." + i, fld.name || "Field", fld.value, {
+    // Listed even when empty: editing sends back the whole list, so every field must be in it.
+    f.push({
+      key: "field." + i,
+      label: fld.name || "Field",
+      fieldName: fld.name ?? "",
+      value: fld.value ?? "",
+      fieldType: fld.type,
       secret: hiddenType,
       hidden: hiddenType && !c.viewPassword,
       copyEvent: hiddenType ? E.Cipher_ClientCopiedHiddenField : undefined,
@@ -582,15 +625,169 @@ function publicItem(c: CipherView, totpAllowed: boolean) {
     name: c.name,
     type: c.type,
     reprompt: false,
-    fields: allFields(c, totpAllowed).map(({ key, label, value, secret, hidden, url, totp }) => ({
-      key,
-      label,
-      value: secret || totp ? null : value,
-      secret,
-      hidden,
-      url,
-      totp,
-    })),
+    fields: allFields(c, totpAllowed).map(
+      ({ key, label, value, secret, hidden, url, totp, fieldType, fieldName }) => ({
+        key,
+        label,
+        value: secret || totp ? null : value,
+        secret,
+        hidden,
+        url,
+        totp,
+        fieldType,
+        fieldName,
+      }),
+    ),
     notes: c.notes ?? "",
+    edit: c.edit,
+    editHere: EDITABLE_TYPES.has(c.type),
+    canDelete: canDelete(c),
+    // Parts of combined rows, for editing.
+    card:
+      c.type === CipherType.Card
+        ? { expMonth: c.card.expMonth ?? "", expYear: c.card.expYear ?? "" }
+        : undefined,
   };
+}
+
+/** Item types the custom popup can edit. Others open the standard popup. */
+const EDITABLE_TYPES = new Set<CipherType>([
+  CipherType.Login,
+  CipherType.Card,
+  CipherType.SecureNote,
+]);
+
+function canDelete(c: CipherView) {
+  return c.permissions != null ? c.permissions.delete : c.edit;
+}
+
+/** Fields `save` may set, by item type. */
+const SETTABLE: Record<string, CipherType> = {
+  "login.username": CipherType.Login,
+  "login.password": CipherType.Login,
+  "login.totp": CipherType.Login,
+  "card.cardholderName": CipherType.Card,
+  "card.brand": CipherType.Card,
+  "card.number": CipherType.Card,
+  "card.expMonth": CipherType.Card,
+  "card.expYear": CipherType.Card,
+  "card.code": CipherType.Card,
+};
+
+/**
+ * Creates or updates an item. The popup sends only what changed: `set` holds changed fields
+ * (secrets the user did not touch never pass through the popup), `uris` and `fields` the full
+ * new lists, where `from` points at an existing entry and a missing `value` keeps its value.
+ * Saving goes through the same cipher service calls as the standard popup (password history,
+ * server update); nothing new is encrypted here.
+ */
+async function save(main: MainBackground, session: Session, userId: UserId, msg: any) {
+  const str = (v: unknown) => (v == null ? "" : String(v));
+  let original: CipherView | undefined;
+  let view: CipherView;
+  if (msg.id == null) {
+    view = new CipherView();
+    view.type = Number(msg.type) as CipherType;
+    if (view.type === CipherType.SecureNote) {
+      view.secureNote.type = SecureNoteType.Generic;
+    }
+  } else {
+    original = await getView(main, userId, msg.id);
+    if (!original.edit) {
+      throw new CompactUiError("You cannot edit this item");
+    }
+    if (needsReprompt(session, original) && (await repromptEnabled(main))) {
+      throw new CompactUiError("reprompt");
+    }
+    // A second copy to change; `original` stays as it was, for password history.
+    view = await getView(main, userId, msg.id);
+  }
+  if (!EDITABLE_TYPES.has(view.type)) {
+    throw new CompactUiError("Edit this item in the standard popup");
+  }
+
+  view.name = str(msg.name).trim();
+  if (view.name === "") {
+    throw new CompactUiError("Name is required");
+  }
+  view.notes = str(msg.notes) || null;
+
+  for (const [key, raw] of Object.entries(msg.set ?? {})) {
+    if (SETTABLE[key] !== view.type) {
+      throw new CompactUiError("Unknown field " + key);
+    }
+    if (key === "login.password" && !view.viewPassword) {
+      throw new CompactUiError("Hidden by your organization");
+    }
+    const value = str(raw) || null;
+    const [part, prop] = key.split(".");
+    if (part === "login") {
+      (view.login as any)[prop] = value;
+    } else {
+      (view.card as any)[prop] = value;
+    }
+  }
+
+  if (Array.isArray(msg.uris) && view.type === CipherType.Login) {
+    const old = view.login.uris ?? [];
+    view.login.uris = msg.uris
+      .filter((e: any) => str(e?.uri).trim() !== "")
+      .map((e: any) => {
+        const u = new LoginUriView();
+        u.uri = str(e.uri).trim();
+        u.match = e.from != null ? (old[Number(e.from)]?.match ?? null) : null;
+        return u;
+      });
+  }
+
+  if (Array.isArray(msg.fields)) {
+    const old = view.fields ?? [];
+    const fields = msg.fields.map((e: any) => {
+      const base = e.from != null ? old[Number(e.from)] : undefined;
+      if (e.from != null && (base == null || base.type === FieldType.Linked)) {
+        throw new CompactUiError("Field not found");
+      }
+      const type =
+        base?.type ??
+        ([FieldType.Text, FieldType.Hidden, FieldType.Boolean].includes(e.type)
+          ? (e.type as FieldType)
+          : FieldType.Text);
+      if (base != null && type === FieldType.Hidden && !view.viewPassword && e.value != null) {
+        throw new CompactUiError("Hidden by your organization");
+      }
+      const f = new FieldView();
+      f.type = type;
+      f.name = str(e.name);
+      f.value = e.value == null ? (base?.value ?? null) : str(e.value);
+      f.linkedId = base?.linkedId;
+      return f;
+    });
+    // Linked fields are not shown in the custom popup; keep them as they are.
+    view.fields = [...fields, ...old.filter((f) => f.type === FieldType.Linked)];
+  }
+
+  const saved =
+    original == null
+      ? await main.cipherService.createWithServer(view, userId)
+      : await main.cipherService.updateWithServer(view, userId, original);
+  return { ok: true, id: saved?.id ?? view.id };
+}
+
+/** A password from the user's generator settings, recorded in the generator history. */
+async function generatePassword(main: MainBackground): Promise<string> {
+  if (main.credentialGeneratorService == null) {
+    throw new CompactUiError("The generator is not ready");
+  }
+  const generated = await firstValueFrom(
+    main.credentialGeneratorService.generate$({
+      on$: concat(of({ source: "compact-popup", type: Type.password }), NEVER),
+      account$: main.accountService.activeAccount$,
+    }),
+  );
+  await trackGeneratedCredential(
+    main.generatorHistoryService,
+    main.accountService.activeAccount$,
+    generated,
+  ).catch((): void => undefined);
+  return generated.credential;
 }
