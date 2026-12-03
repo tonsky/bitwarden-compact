@@ -1,26 +1,69 @@
-// bitwarden-dense fork: message API for the custom popup in `apps/browser/src/ui/`.
+// bitwarden-dense fork: API for the custom popup in `apps/browser/src/ui/`.
 //
-// Read-only. Answers only extension pages (never content scripts). Builds plain objects from the
-// background's existing decrypted cipher cache and does not store anything itself.
-import { firstValueFrom } from "rxjs";
+// The popup connects a port named "denseUi". Requests are `{ rid, command, ...args }`, answers are
+// `{ rid, result }` or `{ rid, error }`, pushed events are `{ event }`.
+//
+// Security rules:
+// - Only extension pages may connect (never content scripts).
+// - Secrets (passwords, card numbers, hidden fields, TOTP codes) leave the background only through
+//   `reveal`, and are copied to the clipboard here, by `copy`. List and item answers never carry them.
+// - Items with master password re-prompt need `reprompt` first. The grant lasts while this popup
+//   stays open (the port is connected) and covers that one item.
+// - The organization's "hide passwords" setting (`viewPassword`) blocks reveal and copy.
+// - No new crypto. Everything goes through existing services. Nothing is stored.
+import { debounceTime, distinctUntilChanged, firstValueFrom, skip, Subscription } from "rxjs";
 
 import { AuthenticationStatus } from "@bitwarden/common/auth/enums/authentication-status";
+import { isUrlInList } from "@bitwarden/common/autofill/utils";
+import { EventType } from "@bitwarden/common/dirt/event-logs";
 import { SdkLoadService } from "@bitwarden/common/platform/abstractions/sdk/sdk-load.service";
 import { CipherId, UserId } from "@bitwarden/common/types/guid";
-import { CipherType } from "@bitwarden/common/vault/enums";
+import { CipherRepromptType, CipherType, FieldType } from "@bitwarden/common/vault/enums";
 import { buildCipherIcon } from "@bitwarden/common/vault/icon/build-cipher-icon";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import { CipherViewLikeUtils } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
+import { BiometricsStatus } from "@bitwarden/key-management";
+import { LockSource } from "@bitwarden/unlock";
+
+import { PageDetail } from "../autofill/services/abstractions/autofill.service";
+import { BrowserApi } from "../platform/browser/browser-api";
 
 import type MainBackground from "./main.background";
 
-const PREFIX = "denseUi.";
+const PORT_NAME = "denseUi";
+const MAX_INVALID_PIN_ATTEMPTS = 5; // same as the Angular lock screen
 
-type Field = { label: string; value: string; secret?: boolean; url?: boolean };
+type Field = {
+  key: string;
+  label: string;
+  value: string;
+  /** Masked until revealed; the value is not sent with the item. */
+  secret?: boolean;
+  /** Blocked by the organization ("hide passwords"): no reveal, no copy. */
+  hidden?: boolean;
+  url?: boolean;
+  /** Live TOTP code, fetched with the `totp` command. */
+  totp?: boolean;
+  copyEvent?: EventType;
+  revealEvent?: EventType;
+};
 
-/** Must be called synchronously during service worker start, so wake-up messages are not lost. */
+type Session = {
+  port: chrome.runtime.Port;
+  /** Items whose re-prompt was passed while this popup is open. */
+  reprompted: Set<string>;
+  invalidPinAttempts: number;
+  tab?: chrome.tabs.Tab;
+  pageDetails?: Promise<PageDetail[]>;
+  subs: Subscription[];
+  debug: boolean;
+};
+
+class DenseUiError extends Error {}
+
+/** Must be called synchronously during service worker start, so wake-up connections are not lost. */
 export function registerDenseUiMessages(main: MainBackground) {
-  // Service worker clock (ms since worker start), reported to the popup for profiling.
+  // Service worker clock (ms since worker start), reported to the popup in debug mode.
   const boot: Record<string, number> = { registered: performance.now() };
   const ready = (async () => {
     await SdkLoadService.Ready;
@@ -29,33 +72,64 @@ export function registerDenseUiMessages(main: MainBackground) {
     boot.migrated = performance.now();
   })();
 
-  chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-    if (typeof msg?.command !== "string" || !msg.command.startsWith(PREFIX)) {
-      return false;
+  chrome.runtime.onConnect.addListener((port) => {
+    if (port.name !== PORT_NAME) {
+      return;
     }
-    if (!isExtensionPage(sender)) {
-      sendResponse({ error: "forbidden" });
-      return false;
+    if (!isExtensionPage(port.sender)) {
+      port.disconnect();
+      return;
     }
-    const t0 = performance.now();
-    handle(main, ready, msg).then(
-      (result) =>
-        sendResponse({
-          result,
-          swMs: performance.now() - t0,
-          swReceived: t0,
-          swUptime: performance.now(),
-          swTimeOrigin: performance.timeOrigin,
-          boot,
-        }),
-      (e) => sendResponse({ error: String(e?.message ?? e) }),
-    );
-    return true;
+    const session: Session = {
+      port,
+      reprompted: new Set(),
+      invalidPinAttempts: 0,
+      subs: [],
+      debug: false,
+    };
+    port.onDisconnect.addListener(() => {
+      session.subs.forEach((s) => s.unsubscribe());
+      session.reprompted.clear();
+    });
+    port.onMessage.addListener((msg) => {
+      const t0 = performance.now();
+      handle(main, ready, session, msg).then(
+        (result) => {
+          const reply: any = { rid: msg.rid, result };
+          if (session.debug) {
+            reply.debug = {
+              swMs: performance.now() - t0,
+              swReceived: t0,
+              swUptime: performance.now(),
+              swTimeOrigin: performance.timeOrigin,
+              boot,
+            };
+          }
+          safePost(port, reply);
+        },
+        (e) => {
+          const known = e instanceof DenseUiError;
+          if (!known) {
+            main.logService.error("[denseUi] " + msg?.command, e);
+          }
+          safePost(port, { rid: msg.rid, error: known ? e.message : "Something went wrong" });
+        },
+      );
+    });
   });
 }
 
-function isExtensionPage(sender: chrome.runtime.MessageSender): boolean {
+function safePost(port: chrome.runtime.Port, msg: unknown) {
+  try {
+    port.postMessage(msg);
+  } catch {
+    // popup closed
+  }
+}
+
+function isExtensionPage(sender: chrome.runtime.MessageSender | undefined): boolean {
   return (
+    sender != null &&
     sender.id === chrome.runtime.id &&
     sender.tab == null &&
     typeof sender.url === "string" &&
@@ -63,109 +137,455 @@ function isExtensionPage(sender: chrome.runtime.MessageSender): boolean {
   );
 }
 
-async function handle(main: MainBackground, ready: Promise<void>, msg: any) {
-  const timing: Record<string, number> = {};
-  let t = performance.now();
-  const lap = (name: string) => {
-    const now = performance.now();
-    timing[name] = Math.round((now - t) * 10) / 10;
-    t = now;
-  };
-
-  await ready;
-  lap("ready");
+async function activeUser(main: MainBackground) {
   const account = await firstValueFrom(main.accountService.activeAccount$);
   if (account == null) {
-    return { status: "loggedOut", timing };
+    return { userId: null as UserId | null, status: "loggedOut" as const, email: undefined };
   }
   const userId = account.id as UserId;
-  const status = await firstValueFrom(main.authService.authStatusFor$(userId));
-  lap("auth");
-  if (status !== AuthenticationStatus.Unlocked) {
-    return { status: status === AuthenticationStatus.Locked ? "locked" : "loggedOut", timing };
+  const auth = await firstValueFrom(main.authService.authStatusFor$(userId));
+  const status =
+    auth === AuthenticationStatus.Unlocked
+      ? ("unlocked" as const)
+      : auth === AuthenticationStatus.Locked
+        ? ("locked" as const)
+        : ("loggedOut" as const);
+  return { userId, status, email: account.email };
+}
+
+async function handle(main: MainBackground, ready: Promise<void>, session: Session, msg: any) {
+  await ready;
+  const { userId, status, email } = await activeUser(main);
+
+  // Commands that work while locked.
+  switch (msg.command) {
+    case "hello":
+      session.debug = msg.debug === true;
+      watch(main, session, userId);
+      return { status, email };
+    case "unlockOptions":
+      return userId != null && status === "locked" ? await unlockOptions(main, userId) : null;
+    case "unlock":
+      if (userId == null || status !== "locked") {
+        return { ok: status === "unlocked" };
+      }
+      return await unlock(main, session, userId, msg);
+  }
+
+  if (userId == null || status !== "unlocked") {
+    throw new DenseUiError(status === "locked" ? "Vault is locked" : "Not logged in");
   }
 
   switch (msg.command) {
-    case PREFIX + "getVault": {
-      // Reads the existing decrypted-cipher cache, or decrypts and refills it. (cipherListViews$
-      // is the same path while the SDK list-view flag is off, but stays null after a bare cache
-      // clear until the encrypted state changes.)
-      const ciphers = await main.cipherService.getAllDecrypted(userId);
-      lap("decrypt");
-      const env = await firstValueFrom(main.environmentService.environment$);
-      const showFavicons = await firstValueFrom(main.domainSettingsService.showFavicons$);
-      const iconsUrl = env.getIconsUrl();
-      const items = ciphers
-        .filter((c) => !CipherViewLikeUtils.isDeleted(c) && !CipherViewLikeUtils.isArchived(c))
-        .map((c) => ({
-          id: c.id,
-          name: c.name,
-          subtitle: CipherViewLikeUtils.subtitle(c) ?? "",
-          type: CipherViewLikeUtils.getType(c),
-          icon: buildCipherIcon(iconsUrl, c, showFavicons).image ?? null,
-        }))
-        .sort((a, b) => a.name.localeCompare(b.name));
-      lap("map");
-      return { status: "unlocked", items, timing };
-    }
-    case PREFIX + "getItem": {
-      const cipher = await main.cipherService.get(msg.id as CipherId, userId);
-      if (cipher == null) {
-        return { status: "unlocked", item: null, timing };
+    case "getVault":
+      return await getVault(main, session, userId);
+    case "getItem": {
+      const view = await getView(main, userId, msg.id);
+      if (needsReprompt(session, view) && (await repromptEnabled(main))) {
+        return { id: view.id, name: view.name, type: view.type, reprompt: true };
       }
-      const view = await main.cipherService.decrypt(cipher, userId);
-      lap("decrypt");
-      return { status: "unlocked", item: itemDetails(view), timing };
+      void collect(main, EventType.Cipher_ClientViewed, view);
+      return publicItem(view, await canUseTotp(main, userId, view));
     }
+    case "reprompt": {
+      const ok = await main.masterPasswordUnlockService.proofOfDecryption(
+        String(msg.password ?? ""),
+        userId,
+      );
+      if (ok) {
+        session.reprompted.add(String(msg.itemId));
+      }
+      return { ok };
+    }
+    case "reveal": {
+      const { view, field } = await protectedField(main, session, userId, msg);
+      if (field.revealEvent != null) {
+        void collect(main, field.revealEvent, view);
+      }
+      return { value: field.value };
+    }
+    case "copy": {
+      const { view, field } = await protectedField(main, session, userId, msg);
+      const value = field.totp
+        ? (await firstValueFrom(main.totpService.getCode$(field.value))).code
+        : field.value;
+      // Background copy goes through the offscreen document and schedules the clipboard clear.
+      main.platformUtilsService.copyToClipboard(value);
+      if (field.copyEvent != null) {
+        void collect(main, field.copyEvent, view);
+      }
+      return { ok: true };
+    }
+    case "totp": {
+      const { field } = await protectedField(main, session, userId, {
+        ...msg,
+        key: "login.totp",
+      });
+      const res = await firstValueFrom(main.totpService.getCode$(field.value));
+      const period = res.period || 30;
+      return {
+        code: res.code,
+        period,
+        remaining: period - (Math.floor(Date.now() / 1000) % period),
+      };
+    }
+    case "fill":
+      return await fill(main, session, userId, msg.id);
+    case "lock":
+      await main.lockService.lock(userId, LockSource.Manual);
+      return { ok: true };
     default:
-      throw new Error("unknown command " + msg.command);
+      throw new DenseUiError("Unknown command " + msg.command);
   }
 }
 
-function itemDetails(c: CipherView) {
+/** Push `status` and `vaultChanged` events while the popup is open. */
+function watch(main: MainBackground, session: Session, userId: UserId | null) {
+  if (session.subs.length > 0) {
+    return;
+  }
+  session.subs.push(
+    main.authService.activeAccountStatus$
+      .pipe(distinctUntilChanged(), skip(1))
+      .subscribe(() => safePost(session.port, { event: "status" })),
+  );
+  if (userId != null) {
+    session.subs.push(
+      main.cipherService
+        .ciphers$(userId)
+        .pipe(skip(1), debounceTime(300))
+        .subscribe(() => safePost(session.port, { event: "vaultChanged" })),
+    );
+  }
+}
+
+async function unlockOptions(main: MainBackground, userId: UserId) {
+  const [masterPassword, pin, biometricsEnabled] = await Promise.all([
+    firstValueFrom(main.userDecryptionOptionsService.hasMasterPasswordById$(userId)),
+    main.pinService.isPinDecryptionAvailable(userId),
+    firstValueFrom(main.biometricStateService.biometricUnlockEnabled$(userId)),
+  ]);
+  let biometrics = false;
+  if (biometricsEnabled) {
+    // Asks the desktop app over native messaging; give up quickly if it does not answer.
+    const timeout = new Promise<null>((resolve) => {
+      setTimeout(() => resolve(null), 1500);
+    });
+    const status: BiometricsStatus | null = await Promise.race([
+      main.biometricsService.getBiometricsStatusForUser(userId),
+      timeout,
+    ]).catch((): null => null);
+    biometrics = status === BiometricsStatus.Available;
+  }
+  return { masterPassword, pin, biometrics };
+}
+
+async function unlock(main: MainBackground, session: Session, userId: UserId, msg: any) {
+  try {
+    switch (msg.method) {
+      case "masterPassword":
+        await main.unlockService.unlockWithMasterPassword(userId, String(msg.secret ?? ""));
+        break;
+      case "pin":
+        await main.unlockService.unlockWithPin(userId, String(msg.secret ?? ""));
+        break;
+      case "biometrics":
+        await main.biometricStateService.setUserPromptCancelled(userId);
+        await main.unlockService.unlockWithBiometrics(userId);
+        break;
+      default:
+        throw new DenseUiError("Unknown unlock method");
+    }
+  } catch (e) {
+    if (e instanceof DenseUiError) {
+      throw e;
+    }
+    if (msg.method === "pin" && ++session.invalidPinAttempts >= MAX_INVALID_PIN_ATTEMPTS) {
+      main.messagingService.send("logout");
+      return { ok: false, error: "Too many invalid PIN attempts. Logging out." };
+    }
+    const error =
+      msg.method === "masterPassword"
+        ? "Invalid master password"
+        : msg.method === "pin"
+          ? "Invalid PIN"
+          : "Biometric unlock failed";
+    return { ok: false, error };
+  }
+  // The rest of what the Angular lock screen does after an unlock that matters here.
+  // (Encryption migrations, key regeneration and the weak-password policy check live in the
+  // Angular popup only; they run the next time you unlock there.)
+  await main.biometricStateService.resetUserPromptCancelled(userId);
+  main.messagingService.send("unlocked");
+  void main.syncService.fullSync(false);
+  return { ok: true };
+}
+
+async function getVault(main: MainBackground, session: Session, userId: UserId) {
+  // Reads the existing decrypted-cipher cache, or decrypts and refills it.
+  const ciphers = (await main.cipherService.getAllDecrypted(userId)).filter(
+    (c) => !CipherViewLikeUtils.isDeleted(c) && !CipherViewLikeUtils.isArchived(c),
+  );
+  const [env, showFavicons, premium] = await Promise.all([
+    firstValueFrom(main.environmentService.environment$),
+    firstValueFrom(main.domainSettingsService.showFavicons$),
+    firstValueFrom(main.billingAccountProfileStateService.hasPremiumFromAnySource$(userId)),
+  ]);
+  const iconsUrl = env.getIconsUrl();
+  const items = ciphers
+    .map((c) => {
+      const login = c.type === CipherType.Login ? c.login : null;
+      return {
+        id: c.id,
+        name: c.name,
+        subtitle: CipherViewLikeUtils.subtitle(c) ?? "",
+        type: c.type,
+        icon: buildCipherIcon(iconsUrl, c, showFavicons).image ?? null,
+        reprompt: c.reprompt !== CipherRepromptType.None,
+        copy: {
+          username: !!login?.username,
+          password: !!login?.password && c.viewPassword,
+          totp: !!login?.totp && (premium || c.organizationUseTotp),
+        },
+      };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return { items, site: await currentSite(main, session, ciphers) };
+}
+
+/** Logins matching the active tab, most recently used first; starts collecting page details. */
+async function currentSite(main: MainBackground, session: Session, ciphers: CipherView[]) {
+  session.tab ??= await BrowserApi.getTabFromCurrentWindow();
+  const tab = session.tab;
+  if (tab?.url == null || !/^https?:\/\//i.test(tab.url)) {
+    return null;
+  }
+  const blocked = await firstValueFrom(main.domainSettingsService.blockedInteractionsUris$);
+  const canFill = !(blocked && isUrlInList(tab.url, blocked));
+  if (canFill) {
+    session.pageDetails ??= collectPageDetails(main, tab);
+  }
+  const matches = await main.cipherService.filterCiphersForUrl(
+    ciphers.filter((c) => c.type === CipherType.Login),
+    tab.url,
+  );
+  matches.sort((a, b) => main.cipherService.sortCiphersByLastUsedThenName(a, b));
+  let host = tab.url;
+  let url = tab.url;
+  try {
+    host = new URL(tab.url).hostname;
+    url = new URL(tab.url).origin;
+  } catch {
+    // keep the raw URL
+  }
+  return { host, url, canFill, matches: matches.map((c) => c.id) };
+}
+
+function collectPageDetails(main: MainBackground, tab: chrome.tabs.Tab) {
+  // Collects every frame's answer; settles 150 ms after the last one. Emits [] after 1 s when no
+  // frame answers (no content script yet).
+  return firstValueFrom(
+    main.autofillService.collectPageDetailsFromTab$(tab).pipe(debounceTime(150)),
+  ).catch(() => [] as PageDetail[]);
+}
+
+async function fill(main: MainBackground, session: Session, userId: UserId, id: string) {
+  const view = await getView(main, userId, id);
+  if (needsReprompt(session, view) && (await repromptEnabled(main))) {
+    return { ok: false, reprompt: true };
+  }
+  // The page may have navigated since the popup opened; autofill skips a stale URL.
+  const tab =
+    session.tab?.id != null
+      ? await BrowserApi.getTab(session.tab.id).catch((): null => null)
+      : null;
+  if (tab == null || view.type !== CipherType.Login) {
+    throw new DenseUiError("Nothing to fill here");
+  }
+  if (tab.url !== session.tab?.url) {
+    session.tab = tab;
+    session.pageDetails = undefined;
+  }
+  const site = await currentSite(main, session, [view]);
+  if (site == null || !site.canFill || !site.matches.includes(view.id)) {
+    throw new DenseUiError("This item does not match the current page");
+  }
+  // Page details are collected when the popup opens; the page may have changed since (or had no
+  // content script yet), so a failed attempt collects again once.
+  let result = await autofillWith(main, tab, view, await (session.pageDetails ?? []));
+  if (result == null || !result.didAutofill) {
+    session.pageDetails = collectPageDetails(main, tab);
+    result = await autofillWith(main, tab, view, await session.pageDetails);
+  }
+  if (result == null) {
+    throw new DenseUiError("Could not find a form on this page");
+  }
+  if (!result.didAutofill) {
+    throw new DenseUiError("Could not fill this page");
+  }
+  if (result.totp != null) {
+    main.platformUtilsService.copyToClipboard(result.totp);
+  }
+  return { ok: true, copiedTotp: result.totp != null };
+}
+
+async function autofillWith(
+  main: MainBackground,
+  tab: chrome.tabs.Tab,
+  cipher: CipherView,
+  pageDetails: PageDetail[],
+) {
+  if (pageDetails.length === 0) {
+    return null;
+  }
+  return await main.autofillService.doAutoFill({
+    tab,
+    cipher,
+    pageDetails,
+    fillNewPassword: true,
+    allowTotpAutofill: true,
+  });
+}
+
+async function getView(main: MainBackground, userId: UserId, id: unknown): Promise<CipherView> {
+  const cipher = await main.cipherService.get(String(id) as CipherId, userId);
+  if (cipher == null) {
+    throw new DenseUiError("Item not found");
+  }
+  return await main.cipherService.decrypt(cipher, userId);
+}
+
+function needsReprompt(session: Session, view: CipherView) {
+  return view.reprompt !== CipherRepromptType.None && !session.reprompted.has(view.id);
+}
+
+/** Like the Angular popup: users without a master password are never re-prompted. */
+async function repromptEnabled(main: MainBackground) {
+  return await main.userVerificationService.hasMasterPassword();
+}
+
+async function canUseTotp(main: MainBackground, userId: UserId, view: CipherView) {
+  return (
+    view.organizationUseTotp ||
+    (await firstValueFrom(main.billingAccountProfileStateService.hasPremiumFromAnySource$(userId)))
+  );
+}
+
+async function protectedField(main: MainBackground, session: Session, userId: UserId, msg: any) {
+  const view = await getView(main, userId, msg.id);
+  const field = allFields(view, await canUseTotp(main, userId, view)).find(
+    (f) => f.key === msg.key,
+  );
+  if (field == null) {
+    throw new DenseUiError("No such field");
+  }
+  // Like the Angular popup, plain fields (username, website) need no re-prompt.
+  if (
+    (field.secret || field.totp) &&
+    needsReprompt(session, view) &&
+    (await repromptEnabled(main))
+  ) {
+    throw new DenseUiError("reprompt");
+  }
+  if (field.hidden) {
+    throw new DenseUiError("Hidden by your organization");
+  }
+  return { view, field };
+}
+
+function collect(main: MainBackground, type: EventType, view: CipherView) {
+  return main.eventCollectionService
+    .collect(type, view.id, false, view.organizationId)
+    .catch(() => {});
+}
+
+/** Every displayable field of an item, with full values. Never sent as is. */
+function allFields(c: CipherView, totpAllowed: boolean): Field[] {
   const f: Field[] = [];
-  const add = (label: string, value: string | undefined | null, opts: Partial<Field> = {}) => {
+  const add = (key: string, label: string, value: unknown, opts: Partial<Field> = {}) => {
     if (value != null && value !== "") {
-      f.push({ label, value: String(value), ...opts });
+      f.push({ key, label, value: String(value), ...opts });
     }
   };
+  const E = EventType;
   switch (c.type) {
     case CipherType.Login:
-      add("Username", c.login.username);
-      add("Password", c.login.password, { secret: true });
-      add("TOTP secret", c.login.totp, { secret: true });
+      add("login.username", "Username", c.login.username);
+      add("login.password", "Password", c.login.password, {
+        secret: true,
+        hidden: !c.viewPassword,
+        copyEvent: E.Cipher_ClientCopiedPassword,
+        revealEvent: E.Cipher_ClientToggledPasswordVisible,
+      });
+      if (totpAllowed) {
+        add("login.totp", "Verification code", c.login.totp, { totp: true });
+      }
       c.login.uris?.forEach((u, i) =>
-        add(i === 0 ? "Website" : "Website " + (i + 1), u.uri, { url: true }),
+        add("login.uri." + i, i === 0 ? "Website" : "Website " + (i + 1), u.uri, { url: true }),
       );
       break;
     case CipherType.Card:
-      add("Cardholder", c.card.cardholderName);
-      add("Brand", c.card.brand);
-      add("Number", c.card.number, { secret: true });
-      add("Expires", [c.card.expMonth, c.card.expYear].filter(Boolean).join(" / "));
-      add("Security code", c.card.code, { secret: true });
+      add("card.cardholderName", "Cardholder", c.card.cardholderName);
+      add("card.brand", "Brand", c.card.brand);
+      add("card.number", "Number", c.card.number, {
+        secret: true,
+        revealEvent: E.Cipher_ClientToggledCardNumberVisible,
+      });
+      add("card.exp", "Expires", [c.card.expMonth, c.card.expYear].filter(Boolean).join(" / "));
+      add("card.code", "Security code", c.card.code, {
+        secret: true,
+        copyEvent: E.Cipher_ClientCopiedCardCode,
+        revealEvent: E.Cipher_ClientToggledCardCodeVisible,
+      });
       break;
     case CipherType.Identity:
-      add("Name", c.identity.fullName);
-      add("Username", c.identity.username);
-      add("Company", c.identity.company);
-      add("Email", c.identity.email);
-      add("Phone", c.identity.phone);
-      add("Address", c.identity.fullAddressForCopy);
+      add("identity.name", "Name", c.identity.fullName);
+      add("identity.username", "Username", c.identity.username);
+      add("identity.company", "Company", c.identity.company);
+      add("identity.email", "Email", c.identity.email);
+      add("identity.phone", "Phone", c.identity.phone);
+      add("identity.address", "Address", c.identity.fullAddressForCopy);
+      add("identity.ssn", "SSN", c.identity.ssn, { secret: true });
+      add("identity.passport", "Passport", c.identity.passportNumber, { secret: true });
+      add("identity.license", "License", c.identity.licenseNumber, { secret: true });
       break;
     case CipherType.SshKey:
-      add("Public key", c.sshKey.publicKey);
-      add("Fingerprint", c.sshKey.keyFingerprint);
-      add("Private key", c.sshKey.privateKey, { secret: true });
+      add("ssh.publicKey", "Public key", c.sshKey.publicKey);
+      add("ssh.fingerprint", "Fingerprint", c.sshKey.keyFingerprint);
+      add("ssh.privateKey", "Private key", c.sshKey.privateKey, { secret: true });
       break;
   }
-  c.fields?.forEach((fld) => add(fld.name || "Field", fld.value, { secret: fld.type === 1 }));
+  c.fields?.forEach((fld, i) => {
+    if (fld.type === FieldType.Linked) {
+      return;
+    }
+    const hiddenType = fld.type === FieldType.Hidden;
+    add("field." + i, fld.name || "Field", fld.value, {
+      secret: hiddenType,
+      hidden: hiddenType && !c.viewPassword,
+      copyEvent: hiddenType ? E.Cipher_ClientCopiedHiddenField : undefined,
+      revealEvent: hiddenType ? E.Cipher_ClientToggledHiddenFieldVisible : undefined,
+    });
+  });
+  return f;
+}
+
+/** Item for the popup: secret values and TOTP seeds stripped. */
+function publicItem(c: CipherView, totpAllowed: boolean) {
   return {
     id: c.id,
     name: c.name,
     type: c.type,
-    fields: f,
+    reprompt: false,
+    fields: allFields(c, totpAllowed).map(({ key, label, value, secret, hidden, url, totp }) => ({
+      key,
+      label,
+      value: secret || totp ? null : value,
+      secret,
+      hidden,
+      url,
+      totp,
+    })),
     notes: c.notes ?? "",
-    revisionDate: c.revisionDate?.toISOString?.() ?? null,
   };
 }
