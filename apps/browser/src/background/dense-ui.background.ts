@@ -342,8 +342,13 @@ async function getVault(main: MainBackground, session: Session, userId: UserId) 
         type: c.type,
         icon: buildCipherIcon(iconsUrl, c, showFavicons).image ?? null,
         reprompt: c.reprompt !== CipherRepromptType.None,
+        // Field that clicking the subtitle copies: the username, or a card's number.
+        subtitleKey: login?.username
+          ? "login.username"
+          : c.type === CipherType.Card && c.card.number
+            ? "card.number"
+            : null,
         copy: {
-          username: !!login?.username,
           password: !!login?.password && c.viewPassword,
           totp: !!login?.totp && (premium || c.organizationUseTotp),
         },

@@ -15,8 +15,8 @@ import {
 performance.mark("main");
 
 /**
- * @typedef {{username: boolean, password: boolean, totp: boolean}} CopyFlags
- * @typedef {{id: string, name: string, subtitle: string, type: number, icon: string | null, reprompt: boolean, copy: CopyFlags}} ListItem
+ * @typedef {{password: boolean, totp: boolean}} CopyFlags
+ * @typedef {{id: string, name: string, subtitle: string, subtitleKey: string | null, type: number, icon: string | null, reprompt: boolean, copy: CopyFlags}} ListItem
  * @typedef {{host: string, url: string, canFill: boolean, matches: string[]}} Site
  * @typedef {{key: string, label: string, value: string | null, secret?: boolean, hidden?: boolean, url?: boolean, totp?: boolean}} Field
  * @typedef {{id: string, name: string, type: number, reprompt: boolean, fields?: Field[], notes?: string}} Item
@@ -71,9 +71,6 @@ const TYPE_GLYPH = /** @type {Record<number, string>} */ ({
 });
 
 const ICONS = {
-  user: html`<circle cx="8" cy="5" r="2.6" /><path
-      d="M2.5 14c.4-2.9 2.7-4.6 5.5-4.6s5.1 1.7 5.5 4.6"
-    />`,
   key: html`<circle cx="5" cy="8" r="2.8" /><path d="M7.8 8H15M12.5 8v2.6M14.6 8v1.8" />`,
   clock: html`<circle cx="8" cy="8" r="6" /><path d="M8 4.5V8l2.4 1.6" />`,
   dots: html`<circle cx="3" cy="8" r="1" /><circle cx="8" cy="8" r="1" /><circle
@@ -90,15 +87,25 @@ function Icon({ name }) {
 /** @type {Record<string, string>} */
 const COPY_LABEL = {
   "login.username": "Username",
+  "card.number": "Card number",
   "login.password": "Password",
   "login.totp": "Verification code",
 };
-/** @type {Record<string, keyof CopyFlags>} */
-const COPY_FLAG = {
-  "login.username": "username",
-  "login.password": "password",
-  "login.totp": "totp",
-};
+/**
+ * Whether the list says the item has this field to copy.
+ * @param {ListItem} it
+ * @param {string | null | undefined} key
+ */
+function canCopy(it, key) {
+  return key === "login.password"
+    ? it.copy.password
+    : key === "login.totp"
+      ? it.copy.totp
+      : key != null && key === it.subtitleKey;
+}
+
+/** Favicon URLs that failed to load; their rows show the type letter instead. */
+const brokenIcons = new Set();
 
 function App() {
   const [state, setState] = useState(/** @type {any} */ ({ status: "loading" }));
@@ -276,8 +283,8 @@ function App() {
         if (hasSelection) {
           return;
         }
-        const key = e.altKey ? "login.totp" : e.shiftKey ? "login.username" : "login.password";
-        if (current.copy[COPY_FLAG[key]]) {
+        const key = e.altKey ? "login.totp" : e.shiftKey ? current.subtitleKey : "login.password";
+        if (key != null && canCopy(current, key)) {
           e.preventDefault();
           void copy(current, key);
         }
@@ -600,14 +607,15 @@ function List({ entries, siteCount, site, sel, onSelect, onOpen, onFill, onCopy,
 
 /** List row. A class component so unchanged rows skip re-rendering when the selection moves. */
 class Row extends Component {
-  /** @param {any} next */
-  shouldComponentUpdate(next) {
+  /** @param {any} next @param {any} nextState */
+  shouldComponentUpdate(next, nextState) {
     const p = /** @type {any} */ (this.props);
     return (
       p.it !== next.it ||
       p.selected !== next.selected ||
       p.fillable !== next.fillable ||
-      p.idx !== next.idx
+      p.idx !== next.idx ||
+      /** @type {any} */ (this).state.broken !== nextState.broken
     );
   }
 
@@ -619,6 +627,7 @@ class Row extends Component {
       e.stopPropagation();
       p.onCopy(it, key);
     };
+    const icon = it.icon && !brokenIcons.has(it.icon) ? it.icon : null;
     return html`
       <li
         class=${"row" + (p.selected ? " sel" : "")}
@@ -627,48 +636,63 @@ class Row extends Component {
         onMouseMove=${() => !p.selected && p.onSelect(p.idx)}
       >
         ${
-          it.icon
-            ? html`<img class="icon" src=${it.icon} loading="lazy" decoding="async" alt="" />`
+          icon
+            ? html`<img
+                class="icon"
+                src=${icon}
+                loading="lazy"
+                decoding="async"
+                alt=""
+                onError=${() => {
+                  brokenIcons.add(icon);
+                  this.setState({ broken: true });
+                }}
+              />`
             : html`<span class="icon glyph">${TYPE_GLYPH[it.type] ?? "?"}</span>`
         }
-        <span class="name">${it.name}</span>
-        <span class="sub">${it.subtitle}</span>
-        ${
-          p.selected &&
-          html`<span class="acts">
-            ${
-              it.copy.username &&
-              html`<button title="Copy username (⇧⌘C)" onClick=${copyKey("login.username")}>
-                <${Icon} name="user" />
-              </button>`
-            }
-            ${
-              it.copy.password &&
-              html`<button title="Copy password (⌘C)" onClick=${copyKey("login.password")}>
-                <${Icon} name="key" />
-              </button>`
-            }
-            ${
-              it.copy.totp &&
-              html`<button title="Copy verification code (⌥⌘C)" onClick=${copyKey("login.totp")}>
-                <${Icon} name="clock" />
-              </button>`
-            }
-            ${
-              p.fillable &&
-              html`<button
-                class="fill"
-                title="Fill (Enter)"
-                onClick=${(/** @type {Event} */ e) => {
-                  e.stopPropagation();
-                  p.onFill(it);
-                }}
-              >
-                Fill
-              </button>`
-            }
-          </span>`
-        }
+        <span class="line">
+          <span class="name">${it.name}</span>
+          ${
+            it.subtitle &&
+            (it.subtitleKey
+              ? html`<span
+                  class="sub copyable"
+                  title=${"Copy " + (COPY_LABEL[it.subtitleKey] ?? "value").toLowerCase() + " (⇧⌘C)"}
+                  onClick=${copyKey(it.subtitleKey)}
+                  >${it.subtitle}</span
+                >`
+              : html`<span class="sub">${it.subtitle}</span>`)
+          }
+        </span>
+        <span class="acts">
+          ${
+            it.copy.password
+              ? html`<button title="Copy password (⌘C)" onClick=${copyKey("login.password")}>
+                  <${Icon} name="key" />
+                </button>`
+              : html`<span class="slot"></span>`
+          }
+          ${
+            it.copy.totp
+              ? html`<button title="Copy verification code (⌥⌘C)" onClick=${copyKey("login.totp")}>
+                  <${Icon} name="clock" />
+                </button>`
+              : html`<span class="slot"></span>`
+          }
+          ${
+            p.fillable &&
+            html`<button
+              class="fill"
+              title="Fill (Enter)"
+              onClick=${(/** @type {Event} */ e) => {
+                e.stopPropagation();
+                p.onFill(it);
+              }}
+            >
+              Fill
+            </button>`
+          }
+        </span>
       </li>
     `;
   }
