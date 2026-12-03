@@ -10,6 +10,7 @@ import {
   Router,
   UrlSerializer,
   UrlTree,
+  NavigationStart,
 } from "@angular/router";
 import { filter, first, firstValueFrom, map, Observable, of, switchMap, tap } from "rxjs";
 
@@ -20,6 +21,14 @@ import {
   RouteHistoryCacheState,
 } from "../../../platform/services/popup-view-cache-background.service";
 import BrowserPopupUtils from "../../browser/browser-popup-utils";
+
+import {
+  denseReturnItem,
+  denseReturnTarget,
+  isDenseFormRoute,
+  isDenseLeaveRoute,
+  leaveToDensePopup,
+} from "./dense-return";
 
 /**
  * Preserves route history when opening and closing the popup
@@ -37,6 +46,9 @@ export class PopupRouterCacheService {
   private hasNavigated = false;
 
   private _hasRestoredCache = false;
+
+  /** bitwarden-dense: route history from before the custom popup opened add/edit here. */
+  private denseSavedHistory: RouteHistoryCacheState[] | null = null;
   get hasRestoredCache() {
     return this._hasRestoredCache;
   }
@@ -45,9 +57,27 @@ export class PopupRouterCacheService {
     // init history with existing state
     this.history$()
       .pipe(first())
-      .subscribe(
-        (history) => Array.isArray(history) && history.forEach(({ url }) => this.location.go(url)),
-      );
+      .subscribe((history) => {
+        if (denseReturnItem != null) {
+          // bitwarden-dense: opened by the custom popup for add/edit. Do not replay old routes
+          // into this page's history; put the cache back as it was when leaving.
+          this.denseSavedHistory = Array.isArray(history) ? history : [];
+          return;
+        }
+        if (Array.isArray(history)) {
+          history.forEach(({ url }) => this.location.go(url));
+        }
+      });
+
+    if (denseReturnItem != null) {
+      this.router.events
+        .pipe(filter((e): e is NavigationStart => e instanceof NavigationStart))
+        .subscribe((e) => {
+          if (isDenseLeaveRoute(e.url)) {
+            void this.leaveToDensePopup(denseReturnTarget(e.url));
+          }
+        });
+    }
 
     // update state when route change occurs
     this.router.events
@@ -121,6 +151,11 @@ export class PopupRouterCacheService {
    * Navigate back in history
    */
   async back(updateCache = false) {
+    if (denseReturnItem != null && isDenseFormRoute(this.router.url)) {
+      await this.leaveToDensePopup(denseReturnTarget(this.router.url));
+      return;
+    }
+
     if (!updateCache && !BrowserPopupUtils.inPopup(window)) {
       this.location.back();
       return;
@@ -137,6 +172,13 @@ export class PopupRouterCacheService {
 
     // if no history is present, fallback to vault page
     await this.router.navigate([""]);
+  }
+
+  private async leaveToDensePopup(openId: string | null) {
+    if (this.denseSavedHistory != null) {
+      await this.setHistory(this.denseSavedHistory);
+    }
+    leaveToDensePopup(openId);
   }
 
   /**

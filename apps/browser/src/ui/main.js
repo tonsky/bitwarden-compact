@@ -55,9 +55,21 @@ const errorText = (e) => String(/** @type {any} */ (e)?.message ?? e);
 const afterPaint = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 
 /** Opens a page of the standard (Angular) popup in this popup window. @param {string} [route] */
-function openOldUi(route = "") {
-  location.href = "../popup/index.html?uilocation=popup" + (route ? "#" + route : "");
+/**
+ * Opens the standard (Angular) popup in place of this one.
+ * @param {string} route
+ * @param {string | null} comeBack after the add/edit form closes, return here and open this item
+ *   ("" for the list). See popup/dense-return.ts.
+ */
+function openOldUi(route = "", comeBack = /** @type {string | null} */ (null)) {
+  location.href =
+    "../popup/index.html?uilocation=popup" +
+    (comeBack != null ? "&densereturn=" + encodeURIComponent(comeBack) : "") +
+    (route ? "#" + route : "");
 }
+
+/** Item to open on start, set by the standard popup after an edit: `#open=<id>`. */
+const startItem = new URLSearchParams(location.hash.slice(1)).get("open");
 
 const TYPE_GLYPH = /** @type {Record<number, string>} */ ({
   1: "L",
@@ -111,7 +123,7 @@ function App() {
   const [state, setState] = useState(/** @type {any} */ ({ status: "loading" }));
   const [query, setQuery] = useState("");
   const [sel, setSel] = useState(0);
-  const [openId, setOpenId] = useState(/** @type {string | null} */ (null));
+  const [openId, setOpenId] = useState(/** @type {string | null} */ (startItem));
   const [toast, setToast] = useState(/** @type {string | null} */ (null));
   const [prompt, setPrompt] = useState(
     /** @type {{itemId: string, name: string, resolve: (ok: boolean) => void} | null} */ (null),
@@ -333,6 +345,12 @@ function App() {
   }, [openId, prompt, state.status]);
 
   const openItem = openId ? byId.get(openId) : null;
+  // An item opened by id (after an edit) may be gone, e.g. deleted: show the list.
+  useEffect(() => {
+    if (openId != null && state.status === "unlocked" && openItem == null) {
+      setOpenId(null);
+    }
+  }, [openId, openItem, state.status]);
   const unlocked = state.status === "unlocked";
 
   return html`
@@ -416,7 +434,7 @@ function Menu({ unlocked, site, onClose }) {
       ${
         unlocked &&
         html`
-          <button onClick=${() => openOldUi(newItem)}>New item</button>
+          <button onClick=${() => openOldUi(newItem, "")}>New item</button>
           <button onClick=${() => openOldUi("/tabs/generator")}>Generator</button>
           <button onClick=${() => openOldUi("/tabs/send")}>Send</button>
         `
@@ -750,7 +768,7 @@ function Detail({ listItem, canFill, onBack, onFill, onCopy, askReprompt, withRe
         <button
           class="bar-btn"
           title="Edit in the standard popup"
-          onClick=${() => openOldUi(`/edit-cipher?cipherId=${listItem.id}&type=${listItem.type}`)}
+          onClick=${() => openOldUi(`/edit-cipher?cipherId=${listItem.id}&type=${listItem.type}`, listItem.id)}
         >
           Edit
         </button>
