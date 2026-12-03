@@ -20,8 +20,10 @@ Fill buttons, the launch-website button and the "⋯" menu in list rows are hidd
 
 ```sh
 npm ci
-cd apps/browser && npm run build:chrome     # or build:watch:chrome
+cd apps/browser && npm run build:prod:chrome
 ```
+
+For daily use, use `build:prod:chrome`. Plain `build:chrome` (and `build:watch:chrome`) is a development build: Angular runs in dev mode, the code is not minified (17 MB vs 4 MB popup bundle), and it asks the server for its config every 5 seconds.
 
 Then go to `chrome://extensions`, turn on Developer mode, click **Load unpacked**, and pick `apps/browser/build`. After each rebuild, click the reload icon on the extension card. Chrome keeps running the old background service worker until you do.
 
