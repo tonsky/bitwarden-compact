@@ -1,0 +1,240 @@
+/* bitwarden-dense fork: custom popup styles. Plain classes, no width media queries. */
+:root {
+  --bg: #fff;
+  --fg: #1b1b1f;
+  --muted: #6b6b75;
+  --line: #e6e6ea;
+  --hover: #f1f3f7;
+  --accent: #175ddc;
+  --bar: #1f242e;
+  --bar-fg: #fff;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1b1d22;
+    --fg: #e8e8ec;
+    --muted: #9a9aa5;
+    --line: #2c2f36;
+    --hover: #262a31;
+    --accent: #6ea0ff;
+    --bar: #111318;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  /* Fixed size: Chrome sizes the popup once and does not re-measure on every change. */
+  width: 380px;
+  height: 600px;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--fg);
+  font:
+    13px/1.3 system-ui,
+    -apple-system,
+    sans-serif;
+}
+button {
+  font: inherit;
+}
+
+.app {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 600px;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 8px;
+  background: var(--bar);
+  flex: none;
+}
+.search {
+  flex: 1;
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  font: inherit;
+  background: #fff;
+  color: #000;
+}
+.bar-link {
+  color: #aab4c8;
+  font-size: 11px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.bar-link:hover {
+  color: var(--bar-fg);
+}
+
+.body {
+  flex: 1;
+  overflow-y: auto;
+  contain: strict;
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.row {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  grid-template-rows: 16px 14px;
+  column-gap: 8px;
+  align-items: center;
+  height: 36px;
+  padding: 3px 10px;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 36px;
+}
+.no-cv .row {
+  content-visibility: visible;
+}
+.row:hover {
+  background: var(--hover);
+}
+.icon {
+  grid-row: 1 / 3;
+  width: 16px;
+  height: 16px;
+}
+.glyph {
+  display: block;
+  border-radius: 3px;
+  background: var(--line);
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+}
+.name,
+.sub {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sub {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.status {
+  padding: 24px 16px;
+  color: var(--muted);
+  text-align: center;
+}
+.status a {
+  color: var(--accent);
+}
+
+/* Detail view covers the list, so the list keeps its DOM, layout and scroll position. */
+.detail {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+.detail-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 8px;
+  background: var(--bar);
+  color: var(--bar-fg);
+  flex: none;
+}
+.back {
+  border: 0;
+  background: none;
+  color: var(--bar-fg);
+  cursor: pointer;
+  padding: 4px 6px;
+}
+.title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.detail-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px 0;
+}
+.fields {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.fields th,
+.fields td {
+  height: 30px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: middle;
+}
+.fields th {
+  width: 100px;
+  color: var(--muted);
+  font-weight: normal;
+}
+.fields .val {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: copy;
+}
+.fields .val:hover {
+  background: var(--hover);
+}
+.fields .masked {
+  font-family: monospace;
+  letter-spacing: 1px;
+}
+.fields .acts {
+  width: 64px;
+  text-align: right;
+}
+.acts button,
+.acts a {
+  border: 0;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  font-size: 11px;
+  text-decoration: none;
+  padding: 0 2px;
+}
+.notes-h {
+  margin: 12px 10px 4px;
+  font-size: 11px;
+  font-weight: normal;
+  color: var(--muted);
+}
+.notes {
+  margin: 0 10px;
+  font: inherit;
+  white-space: pre-wrap;
+  word-break: break-word;
+}

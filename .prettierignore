@@ -26,5 +26,8 @@ libs/.github
 # Github Workflows
 .github/workflows
 
+# bitwarden-dense fork: vendored Preact+htm bundle
+apps/browser/src/ui/vendor
+
 # Forked library files
 libs/common/src/types/deep-jsonify.ts
