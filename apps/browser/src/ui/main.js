@@ -941,7 +941,9 @@ function Detail(props) {
   );
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const back = useRef(/** @type {HTMLButtonElement | null} */ (null));
+  // The panel itself takes focus (no visible ring), so the list's hidden search field lets go
+  // and Tab starts from the top of the item.
+  const panel = useRef(/** @type {HTMLElement | null} */ (null));
   const title = useRef(/** @type {HTMLInputElement | null} */ (null));
   const escAt = useRef(0);
   const editing = draft != null;
@@ -962,7 +964,7 @@ function Detail(props) {
     if (isNew) {
       return;
     }
-    back.current?.focus();
+    panel.current?.focus();
     let cancelled = false;
     void loadItem().then(
       (it) => {
@@ -1018,7 +1020,7 @@ function Detail(props) {
       return;
     }
     setDraft(null);
-    back.current?.focus();
+    panel.current?.focus();
   };
 
   const save = async () => {
@@ -1199,10 +1201,9 @@ function Detail(props) {
     : [];
 
   return html`
-    <section class="detail">
+    <section ref=${panel} class="detail" tabindex="-1">
       <header class="detail-bar">
         <button
-          ref=${back}
           class="back"
           title=${editing ? "Cancel (Esc)" : "Back (Esc)"}
           onClick=${editing ? cancel : onBack}

@@ -51,6 +51,21 @@ button {
   font: inherit;
   color: inherit;
 }
+/* Focus rings only for keyboard navigation (Tab), and thin. Text fields show their caret. */
+:focus {
+  outline: none;
+}
+:focus-visible {
+  outline: 1.5px solid var(--accent);
+  outline-offset: -1.5px;
+  border-radius: 3px;
+}
+input:not([type="checkbox"]):focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+.detail:focus-visible {
+  outline: none;
+}
 .muted {
   color: var(--muted);
 }
@@ -315,8 +330,8 @@ button {
   color: var(--fg);
 }
 .unlock-input:focus {
-  outline: 2px solid var(--accent);
-  outline-offset: -1px;
+  outline: none;
+  border-color: var(--accent);
 }
 .unlock .primary,
 .unlock button[type="button"]:not(.link) {
