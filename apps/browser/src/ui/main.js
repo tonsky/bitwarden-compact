@@ -88,6 +88,7 @@ const TYPE_GLYPH = /** @type {Record<number, string>} */ ({
 });
 
 const ICONS = {
+  back: html`<path d="M10 3 5 8l5 5" />`,
   key: html`<circle cx="5" cy="8" r="2.8" /><path d="M7.8 8H15M12.5 8v2.6M14.6 8v1.8" />`,
   clock: html`<circle cx="8" cy="8" r="6" /><path d="M8 4.5V8l2.4 1.6" />`,
   dots: html`<circle cx="3" cy="8" r="1" /><circle cx="8" cy="8" r="1" /><circle
@@ -1207,7 +1208,7 @@ function Detail(props) {
           title=${editing ? "Cancel (Esc)" : "Back (Esc)"}
           onClick=${editing ? cancel : onBack}
         >
-          ‹
+          <${Icon} name="back" />
         </button>
         ${
           editing

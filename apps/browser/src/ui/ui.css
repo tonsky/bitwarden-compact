@@ -402,13 +402,21 @@ button {
   flex: none;
 }
 .back {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
   border: 0;
   background: none;
   color: var(--bar-fg);
   cursor: pointer;
   padding: 0 8px;
-  font-size: 22px;
-  line-height: 1;
+}
+.back .ic {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
 }
 .title {
   flex: 1;
